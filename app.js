@@ -438,19 +438,40 @@ function fromVote(k, v) {
 // ---------- "For you": rank unrated songs by what you've liked and skipped ----------
 const STOP = new Set('the and for you your with from this that are was not but all theme ost version part mix main pokemon'.split(' '));
 const words = (t, game = '') => { const skip = new Set(game.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z]+/)); return [...new Set(t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z ]+/g, ' ').split(' ').filter(w => w.length > 2 && !STOP.has(w) && !skip.has(w)))] };
+// Composer and release year come from the game's Apple Music album, or from "Title - Composer" names.
+const gameMetaCache = {};
+function gameMeta(gid) {
+  if (gameMetaCache[gid]) return gameMetaCache[gid];
+  const g = byId[gid]; if (!g) return {};
+  const ids = [...g.amIds]; for (const a of gameAlbums(g)) if (albCache[a]) ids.push(...albCache[a]);
+  const cnt = {}; let year = '';
+  for (const id of ids) { const c = amCache[id]; if (!c) continue; for (const n of String(c[1]).split(/\s*(?:,|&| and | x )\s*/)) if (n) cnt[n] = (cnt[n] || 0) + 1; year = year || c[8] || '' }
+  const top = Object.entries(cnt).sort((a, b) => b[1] - a[1]);
+  return gameMetaCache[gid] = { composers: top.filter(([, n]) => n >= Math.max(2, top[0] ? top[0][1] * .3 : 0)).slice(0, 3).map(([n]) => n), year };
+}
+function composersOf(gid, title, artist) {
+  if (artist) return String(artist).split(/\s*(?:,|&| and | x )\s*/).filter(Boolean);
+  const m = String(title).match(/\s[-–]\s((?:[A-Z][\w.'’]+\s?){1,4})$/);
+  if (m && !/theme|battle|version|mix|remix/i.test(m[1])) return [m[1].trim()];
+  return gameMeta(gid).composers || [];
+}
+const decade = y => y ? Math.floor(+y / 5) * 5 : null;   // five-year eras
 function tasteProfile() {
-  const byGame = {}, wl = {}, ws = {}, likedLens = [];
+  for (const k in gameMetaCache) delete gameMetaCache[k];
+  const byGame = {}, wl = {}, ws = {}, likedLens = [], comp = {}, era = {};
   let L = 0, N = 0;
   for (const v of Object.values(votes)) {
     const up = v.r !== 'skip', g = byGame[v.gid] = byGame[v.gid] || { up: 0, n: 0 };
     g.n++; N++; if (up) { g.up += v.r === 'love' ? 1.5 : 1; L++ }
+    for (const cmp of composersOf(v.gid, v.t || '', v.a)) { const c = comp[cmp] = comp[cmp] || { up: 0, n: 0, games: new Set() }; c.n++; c.games.add(v.gid); if (up) c.up += v.r === 'love' ? 1.5 : 1 }
+    const d = decade(gameMeta(v.gid).year); if (d) { const e = era[d] = era[d] || { up: 0, n: 0 }; e.n++; if (up) e.up++ }
     for (const w of words(v.t || '', v.g || '')) (up ? wl : ws)[w] = ((up ? wl : ws)[w] || 0) + 1;
     if (up && v.e != null) likedLens.push(v.e - (v.s || 0));
   }
   const base = (L + 1) / (N + 3);
   const wscore = {}; for (const w of new Set([...Object.keys(wl), ...Object.keys(ws)])) { const a = wl[w] || 0, b = ws[w] || 0, n = a + b; if (n >= 2) wscore[w] = Math.log((a + 1) / (b + 1) * (N - L + 1) / (L + 1)) * n / (n + 3) }
   likedLens.sort((a, b) => a - b);
-  return { byGame, base, wscore, medLen: likedLens.length >= 3 ? likedLens[likedLens.length >> 1] : null, N, L };
+  return { byGame, base, comp, era, wscore, medLen: likedLens.length >= 3 ? likedLens[likedLens.length >> 1] : null, N, L };
 }
 function scoreTrack(t, P) {
   const a = t.vars ? t.vars[0] : t, g = P.byGame[t.gid];
@@ -460,6 +481,13 @@ function scoreTrack(t, P) {
   const ws = words(t.title, t.game).map(w => [w, P.wscore[w] || 0]);
   if (ws.length) { const avg = ws.reduce((x, [, v]) => x + v, 0) / ws.length; sc += avg; const top = ws.sort((x, y) => y[1] - x[1])[0]; if (top[1] > .6 && (!why || top[1] / 3 > best)) why = 'You tend to like “' + top[0] + '” tracks' }
   if (P.medLen && a.dur) sc -= .35 * Math.abs(Math.log(a.dur / P.medLen));
+  // Composer: liking someone's music in one game lifts their other games.
+  let cBest = null, cVal = 0;
+  for (const cmp of composersOf(t.gid, a.title || t.title, a.artist)) { const c = P.comp[cmp]; if (!c || c.n < 2) continue; const aff = (c.up + P.base * 3) / (c.n + 3) - P.base; if (Math.abs(aff) > Math.abs(cVal)) { cVal = aff; cBest = { name: cmp, other: [...c.games].some(x => x !== t.gid) } } }
+  if (cBest) { sc += 2.5 * cVal; if (cVal > .15 && (!why || !g || cBest.other)) why = 'You like music by ' + cBest.name }
+  // Era: a small nudge toward the release years you like.
+  const d = decade(gameMeta(t.gid).year), e = d && P.era[d];
+  if (e && e.n >= 4) { const aff = (e.up + P.base * 3) / (e.n + 3) - P.base; sc += aff; if (!why && aff > .2) why = 'You like soundtracks from around ' + d }
   if (!g) why = why || 'A game you haven’t tried yet';
   t.why = why; return sc + Math.random() * .5;
 }
