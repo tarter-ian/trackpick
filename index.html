@@ -212,19 +212,19 @@ nav a.on{background:#243a35;color:var(--mint)}
 .rb{display:flex;gap:4px;flex:none}
 .rb button{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--mute);font-size:17px}
 .rb .on.love{background:var(--gold);color:#2b2200;border-color:var(--gold)}.rb .on.like{background:var(--mint);color:var(--mint-ink);border-color:var(--mint)}.rb .on.skip{background:#3a2328;color:var(--red);border-color:#5a3038}
-.mini{position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(18,19,26,.97);border-top:1px solid var(--line);padding:8px 16px;display:flex;gap:10px;align-items:center}
+.mini{position:sticky;top:64px;z-index:15;background:rgba(18,19,26,.97);border:1px solid var(--line);border-radius:14px;padding:8px;margin:12px 0 0;display:flex;gap:10px;align-items:center}
 .mini #mini-media{position:relative;width:160px;height:90px;flex:none;border-radius:8px;overflow:hidden;background:#000}
 .mini #mini-bc:empty{display:none}
 .mini iframe{width:100%;height:100%;border:0}
 .mini #mini-t{flex:1;font-weight:700}
 </style>
-<section id="v-game" class="wrap gpage hide" style="padding-bottom:120px">
+<section id="v-game" class="wrap gpage hide" style="padding-bottom:40px">
  <a class="link" href="#games" style="display:inline-block;margin-top:14px">‹ Games</a>
  <h2 id="g-title"></h2>
  <div class="muted" id="g-sum"></div>
+ <div class="mini hide" id="mini"><div id="mini-media"><div id="mini-ytwrap" style="width:100%;height:100%"><div id="mini-yt"></div></div><div id="mini-bc" style="position:absolute;inset:0"></div></div><div id="mini-t"></div><button class="btn" id="mini-pp" aria-label="Play or pause" style="width:52px;font-size:20px">❚❚</button><button class="btn sm" id="mini-x" aria-label="Close player">✕</button></div>
  <div class="gtools"><input id="gq" type="search" placeholder="Search songs" aria-label="Search songs"><select id="gf" aria-label="Show"><option value="all">All songs</option><option value="unrated">Unrated</option><option value="picked">Liked and loved</option></select></div>
  <div id="g-list"></div>
- <div class="mini hide" id="mini"><div id="mini-media"><div id="mini-ytwrap" style="width:100%;height:100%"><div id="mini-yt"></div></div><div id="mini-bc" style="position:absolute;inset:0"></div></div><div id="mini-t"></div><button class="btn sm" id="mini-x" aria-label="Stop">✕</button></div>
 </section>
 
 <style>
@@ -261,6 +261,6 @@ dialog .row{margin-top:16px;justify-content:flex-end}
 </style>
 <dialog id="dlg"><form method="dialog" id="dlg-form"></form></dialog>
 
-<script src="app.js?v=20"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>

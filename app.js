@@ -783,6 +783,7 @@ $('#g-list').onclick = e => {
   const p = e.target.closest('[data-play]'); if (p) miniPlay(gTracks[+p.dataset.play]);
 };
 function miniPlay(t) {
+  miniCur = t; $('#mini-pp').textContent = '❚❚'; $('#mini-pp').classList.toggle('hide', t.src === 'bc');
   miniAud.pause(); $('#mini').classList.remove('hide');
   $('#mini-t').textContent = t.title;
   $('#mini-ytwrap').classList.toggle('hide', t.src !== 'yt'); $('#mini-bc').innerHTML = '';
@@ -794,6 +795,14 @@ function miniPlay(t) {
 }
 function miniStop() { miniAud.pause(); try { ytm && ytmReady && ytm.pauseVideo() } catch { } $('#mini-bc').innerHTML = ''; $('#mini').classList.add('hide') }
 $('#mini-x').onclick = miniStop;
+let miniCur = null;
+$('#mini-pp').onclick = () => {
+  if (!miniCur) return;
+  try {
+    if (miniCur.src === 'yt' && ytmReady) { if (ytm.getPlayerState() === 1) { ytm.pauseVideo(); $('#mini-pp').textContent = '▶' } else { ytm.playVideo(); $('#mini-pp').textContent = '❚❚' } }
+    else if (miniCur.src === 'am') { if (miniAud.paused) { miniAud.play().catch(() => { }); $('#mini-pp').textContent = '❚❚' } else { miniAud.pause(); $('#mini-pp').textContent = '▶' } }
+  } catch { }
+};
 
 // ---------- routing ----------
 let view = 'games';
