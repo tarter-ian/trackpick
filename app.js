@@ -592,7 +592,7 @@ function play(t, gesture) {
     $('#c-tags').innerHTML += '<span class="tag" style="color:var(--gold)">Offline · rate from memory</span>';
     return;
   }
-  $('#ytbox').classList.toggle('hide', t.src !== 'yt'); $('#bcbox').classList.toggle('hide', t.src !== 'bc');
+  $('#ytbox').classList.toggle('hide', t.src !== 'yt'); $('#bcbox').classList.toggle('hide', t.src !== 'bc'); $('#zone').classList.toggle('hide', t.src === 'bc');
   if (t.src !== 'yt') { try { yt && ytReady && yt.pauseVideo() } catch { } }
   if (t.src !== 'am') a.pause();
   if (t.src !== 'bc') $('#bcbox').innerHTML = '';
@@ -608,6 +608,17 @@ function play(t, gesture) {
 $('#art').addEventListener('error', () => { const fb = cur && thumb(cur.game); if (fb && $('#art').getAttribute('src') !== fb) $('#art').src = fb });
 addEventListener('online', () => { if (view === 'swipe' && cur) play(act(), false) });
 addEventListener('offline', () => { if (view === 'swipe' && cur) show(false) });
+// Tapping the picture or video plays or pauses, so the whole card can be swiped.
+function togglePlay() {
+  const a = act(); if (!a) return; let playing = false;
+  try {
+    if (a.src === 'yt' && yt && ytReady) { if (yt.getPlayerState() === 1) yt.pauseVideo(); else { yt.playVideo(); playing = true } }
+    else if (a.src === 'am') { const au = $('#aud'); if (au.paused) { au.play().catch(() => { }); playing = true } else au.pause() }
+  } catch { }
+  unlocked = true; $('#tapplay').classList.add('hide');
+  const pp = $('#pp'); pp.textContent = playing ? '▶' : '❚❚'; pp.style.transition = 'none'; pp.style.opacity = 1;
+  requestAnimationFrame(() => { pp.style.transition = 'opacity .6s'; pp.style.opacity = 0 });
+}
 $('#tapplay').onclick = () => { unlocked = true; $('#tapplay').classList.add('hide'); if (cur && cur.src === 'am') $('#aud').play().catch(() => { }) };
 
 function rate(r) {
@@ -689,7 +700,8 @@ addEventListener('keydown', e => {
 // drag gestures (on the text area, so the players stay tappable)
 {
   const card = $('#card'); let sx = 0, sy = 0, dx = 0, dy = 0, drag = false;
-  card.addEventListener('pointerdown', e => { if (e.target.closest('.media, button')) return; drag = true; sx = e.clientX; sy = e.clientY; dx = dy = 0; card.setPointerCapture(e.pointerId); card.style.transition = 'none' });
+  let onZone = false;
+  card.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; onZone = !!e.target.closest('#zone'); drag = true; sx = e.clientX; sy = e.clientY; dx = dy = 0; card.setPointerCapture(e.pointerId); card.style.transition = 'none' });
   card.addEventListener('pointermove', e => {
     if (!drag) return; dx = e.clientX - sx; dy = e.clientY - sy;
     card.style.transform = `translate(${dx}px,${dy}px) rotate(${dx / 18}deg)`;
@@ -700,7 +712,7 @@ addEventListener('keydown', e => {
   const end = () => {
     if (!drag) return; drag = false; card.style.transition = 'transform .2s';
     if (dx > 100) rate('like'); else if (dx < -100) rate('skip'); else if (dy < -100 && Math.abs(dx) < 60) rate('love');
-    else { card.style.transform = ''; card.querySelectorAll('.stamp').forEach(s => s.style.opacity = 0) }
+    else { card.style.transform = ''; card.querySelectorAll('.stamp').forEach(s => s.style.opacity = 0); if (onZone && Math.hypot(dx, dy) < 10) togglePlay() }
   };
   card.addEventListener('pointerup', end); card.addEventListener('pointercancel', end);
 }
