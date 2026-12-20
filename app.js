@@ -502,7 +502,7 @@ function scoreTrack(t, P) {
 }
 function forYouQueue(pool) {
   const P = tasteProfile(), like = skipIndex();
-  const scored = pool.map(t => [scoreTrack(t, P) - 2 * like(t), t]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
+  const scored = pool.map(t => [scoreTrack(t, P) - .7 * like(t), t]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
   // Spread games out: never the same game within 5 cards, and mix in untried games now and then.
   const out = [], recent = [], left = scored.slice();
   while (left.length && out.length < 400) {
@@ -520,12 +520,18 @@ function skipIndex() {
   for (const v of Object.values(votes)) if (v.r === 'skip') { const b = titleBase(v.t || ''); if (!b) continue; same.add(v.gid + '|' + b); if (b.includes(' ')) any[b] = (any[b] || 0) + 1 }
   return t => { const b = titleBase(t.title); if (!b) return 0; if (same.has(t.gid + '|' + b)) return 1; return (any[b] || 0) >= 2 ? .5 : 0 };
 }
+// Weighted shuffle: songs similar to skipped ones get a lower weight, so they're less likely to come up soon, not banished.
+function shuffleWeighted() {
+  const like = skipIndex(), w = t => { const l = like(t); return l === 1 ? .5 : l ? .75 : 1 };
+  const key = t => -Math.log(1 - rnd(t.key)) / w(t);
+  queue.sort((a, b) => key(a) - key(b));
+}
 function buildQueue() {
   if (scope === 'foryou') { queue = forYouQueue(games.filter(g => !hidden.has(g.id)).flatMap(tracksOf).filter(t => !rated(t))); return }
   if (scope === 'liked') { queue = Object.entries(votes).filter(([, v]) => v.r === 'like' && !v.rv).map(([k, v]) => fromVote(k, v)).sort((a, b) => rnd(a.key) - rnd(b.key)); return }
   const gs = scope === 'all' ? games.filter(g => !hidden.has(g.id)) : [byId[scope]].filter(Boolean);
   queue = gs.flatMap(tracksOf).filter(t => !rated(t));
-  if (scope === 'all') { const like = skipIndex(); queue.sort((a, b) => (rnd(a.key) + like(a) * 1.5) - (rnd(b.key) + like(b) * 1.5)) }
+  if (scope === 'all') shuffleWeighted();
 }
 function art(t) { if (t.vars) t = t.vars[t.vi || 0]; return t.src === 'yt' ? `https://i.ytimg.com/vi/${t.v}/hqdefault.jpg` : t.src === 'am' ? t.art : thumb(t.game) }
 function link(t) { if (t.vars) t = t.vars[t.vi || 0]; return t.src === 'yt' ? `https://www.youtube.com/watch?v=${t.v}${t.s ? '&t=' + t.s + 's' : ''}` : t.src === 'am' ? t.u : `https://bandcamp.com/EmbeddedPlayer/track=${t.b}/size=large/tracklist=false/` }
@@ -619,7 +625,7 @@ function rate(r) {
   queue.shift(); unlocked = true;
   // "For you" re-learns from your swipes every 10 cards.
   if (scope === 'foryou' && (++fySince >= 10 || queue.length < 20)) { fySince = 0; buildQueue() }
-  else if (scope === 'all' && r === 'skip') { const like = skipIndex(); queue = [...queue.filter(x => !like(x)), ...queue.filter(x => like(x))] }
+  else if (scope === 'all' && r === 'skip') shuffleWeighted();
   show(true); renderCount();
 }
 function fly(r) {
