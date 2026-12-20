@@ -572,7 +572,14 @@ $('#c-vars').onclick = e => {
 let yt = null, ytReady = false, ytWant = null;
 window.onYouTubeIframeAPIReady = () => {
   yt = new YT.Player('yt', { width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, modestbranding: 1 }, events: { onReady: () => { ytReady = true; if (ytWant) ytGo(ytWant.t, ytWant.g) }, onStateChange: e => { if (e.data === 1) { unlocked = true; $('#tapplay').classList.add('hide') } } } });
+  makeMini();
 };
+// The game page keeps its own player ready, so tapping ▶ can start sound right away on iPhone.
+let ytm = null, ytmReady = false, ytmWant = null;
+function makeMini() {
+  if (ytm || !window.YT || !YT.Player) return;
+  ytm = new YT.Player('mini-yt', { width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, modestbranding: 1 }, events: { onReady: () => { ytmReady = true; if (ytmWant) { const w = ytmWant; ytmWant = null; ytm.loadVideoById(w) } } } });
+}
 function ensureYT() { if (window.YT || document.getElementById('yt-api')) return; const s = document.createElement('script'); s.id = 'yt-api'; s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s) }
 function ytGo(t, gesture) {
   if (!ytReady) { ytWant = { t, g: gesture }; return }
@@ -749,6 +756,7 @@ let gameId = load('tp-gameview', null), gTracks = [], miniAud = new Audio();
 function openGame(id) { gameId = id; save('tp-gameview', id); location.hash = 'game' }
 function renderGame() {
   const g = byId[gameId]; if (!g) { location.hash = 'games'; return }
+  ensureYT(); makeMini();
   if (needsLoad(g)) loadGame(g, true).then(() => view === 'game' && renderGame());
   gTracks = rawTracks(g, true);
   const q = $('#gq').value.trim().toLowerCase(), f = $('#gf').value;
@@ -777,12 +785,14 @@ $('#g-list').onclick = e => {
 function miniPlay(t) {
   miniAud.pause(); $('#mini').classList.remove('hide');
   $('#mini-t').textContent = t.title;
-  const box = $('#mini-media');
-  if (t.src === 'yt') box.innerHTML = `<iframe title="Player" allow="autoplay; encrypted-media" src="https://www.youtube.com/embed/${encodeURIComponent(t.v)}?autoplay=1&playsinline=1&rel=0&start=${t.s || 0}${t.e ? '&end=' + t.e : ''}"></iframe>`;
-  else if (t.src === 'bc') box.innerHTML = `<iframe title="Bandcamp player" src="https://bandcamp.com/EmbeddedPlayer/track=${encodeURIComponent(t.b)}/size=small/bgcol=1a1c26/linkcol=5fe0b0/transparent=true/"></iframe>`;
-  else { box.innerHTML = ''; if (t.p) { miniAud.src = t.p; miniAud.play().catch(() => { }) } }
+  $('#mini-ytwrap').classList.toggle('hide', t.src !== 'yt'); $('#mini-bc').innerHTML = '';
+  $('#mini-media').classList.toggle('hide', t.src === 'am');
+  if (t.src !== 'yt') { try { ytm && ytmReady && ytm.pauseVideo() } catch { } }
+  if (t.src === 'yt') { const o = { videoId: t.v, startSeconds: t.s || 0 }; if (t.e) o.endSeconds = t.e; if (ytmReady) ytm.loadVideoById(o); else { ytmWant = o; ensureYT(); makeMini() } }
+  else if (t.src === 'bc') $('#mini-bc').innerHTML = `<iframe title="Bandcamp player" src="https://bandcamp.com/EmbeddedPlayer/track=${encodeURIComponent(t.b)}/size=small/bgcol=1a1c26/linkcol=5fe0b0/transparent=true/"></iframe>`;
+  else if (t.p) { miniAud.src = t.p; miniAud.play().catch(() => { }) }
 }
-function miniStop() { miniAud.pause(); $('#mini-media').innerHTML = ''; $('#mini').classList.add('hide') }
+function miniStop() { miniAud.pause(); try { ytm && ytmReady && ytm.pauseVideo() } catch { } $('#mini-bc').innerHTML = ''; $('#mini').classList.add('hide') }
 $('#mini-x').onclick = miniStop;
 
 // ---------- routing ----------
