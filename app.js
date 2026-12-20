@@ -391,6 +391,7 @@ function show(gesture) {
   }
   $('#c-title').textContent = cur.title;
   $('#c-game').textContent = cur.game + (cur.artist ? ' · ' + cur.artist : '');
+  $('#c-hide').classList.toggle('hide', scope === 'liked');
   const len = cur.e != null && cur.s != null ? fmt(cur.e - cur.s) : '';
   $('#c-tags').innerHTML = `<span class="tag">${srcName(cur)}</span>${len ? `<span class="tag">${len}</span>` : ''}`;
   $('#prog').textContent = scope === 'liked' ? queue.length + (queue.length === 1 ? ' liked song' : ' liked songs') + ' left · ↑ love · → keep liked · ← remove' : queue.length + ' left' + (scope === 'all' ? ' across your games' : ' in ' + cur.game);
@@ -473,6 +474,17 @@ function undo() {
   save('tp-votes', votes);
   queue.unshift(t); show(true); renderCount();
 }
+// Hide the current game without leaving the swipe screen.
+let lastHidden = null;
+$('#c-hide').onclick = () => {
+  if (!cur || scope === 'liked') return;
+  const g = byId[cur.gid]; if (!g) return;
+  hidden.add(g.id); save('tp-hidden', [...hidden]); lastHidden = g;
+  if (scope === g.id) { scope = 'all'; save('tp-scope', scope) }
+  renderScope(); buildQueue(); show(true);
+  $('#hid-note').innerHTML = `Hid ${esc(g.name)}. <button class="link" id="unhide-one">Undo</button>`; $('#hid-note').classList.remove('hide');
+  $('#unhide-one').onclick = () => { hidden.delete(lastHidden.id); save('tp-hidden', [...hidden]); $('#hid-note').classList.add('hide'); renderScope(); buildQueue(); show(true) };
+};
 $('#b-like').onclick = () => rate('like'); $('#b-skip').onclick = () => rate('skip'); $('#b-love').onclick = () => rate('love'); $('#undo').onclick = undo;
 $('#b-open').onclick = () => { if (cur) window.open(link(cur), '_blank', 'noopener') };
 addEventListener('keydown', e => {
@@ -482,7 +494,7 @@ addEventListener('keydown', e => {
 // drag gestures (on the text area, so the players stay tappable)
 {
   const card = $('#card'); let sx = 0, sy = 0, dx = 0, dy = 0, drag = false;
-  card.addEventListener('pointerdown', e => { if (e.target.closest('.media')) return; drag = true; sx = e.clientX; sy = e.clientY; dx = dy = 0; card.setPointerCapture(e.pointerId); card.style.transition = 'none' });
+  card.addEventListener('pointerdown', e => { if (e.target.closest('.media, button')) return; drag = true; sx = e.clientX; sy = e.clientY; dx = dy = 0; card.setPointerCapture(e.pointerId); card.style.transition = 'none' });
   card.addEventListener('pointermove', e => {
     if (!drag) return; dx = e.clientX - sx; dy = e.clientY - sy;
     card.style.transform = `translate(${dx}px,${dy}px) rotate(${dx / 18}deg)`;
