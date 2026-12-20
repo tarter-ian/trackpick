@@ -141,15 +141,25 @@ async function lookupAlbum(a) {
 }
 async function resolveAppleIds() {
   const need = [...new Set(games.flatMap(g => g.amIds.filter(id => !(id in amCache))))];
-  if (!need.length) return;
+  if (!need.length) return loadAllAlbums();
   try {
     for (let i = 0; i < need.length; i += 150) {
       status('Loading Apple Music tracks… ' + Math.min(i + 150, need.length) + ' of ' + need.length);
       await lookupIds(need.slice(i, i + 150));
       render();
     }
-    status('');
+    await loadAllAlbums();
   } catch { status('Apple Music didn’t answer. Apple tracks will load next time.') }
+}
+async function loadAllAlbums() {
+  const list = games.filter(g => needsLoad(g));
+  let i = 0;
+  for (const g of list) {
+    if (!navigator.onLine) { status(''); return }
+    status('Loading albums… ' + (++i) + ' of ' + list.length);
+    await loadGame(g, true);
+  }
+  status('');
 }
 async function loadGame(g, quiet) {
   try {
@@ -161,6 +171,7 @@ async function loadGame(g, quiet) {
   render();
 }
 $('#load-all').onclick = async () => {
+  if (!navigator.onLine) { status('You’re offline. Albums load when you’re back online.'); return }
   const list = games.filter(g => !hidden.has(g.id) && needsLoad(g));
   let i = 0;
   for (const g of list) { status('Loading albums… ' + (++i) + ' of ' + list.length + ' · ' + g.name); await loadGame(g, true) }
@@ -380,7 +391,12 @@ function stopAll() {
 function play(t, gesture) {
   const a = $('#aud');
   $('#tapplay').classList.add('hide');
-  $('#art').src = art(t);
+  $('#art').src = navigator.onLine ? art(t) : thumb(t.game);
+  if (!navigator.onLine) {
+    stopAll(); $('#ytbox').classList.add('hide'); $('#bcbox').classList.add('hide');
+    $('#c-tags').innerHTML += '<span class="tag" style="color:var(--gold)">Offline · rate from memory</span>';
+    return;
+  }
   $('#ytbox').classList.toggle('hide', t.src !== 'yt'); $('#bcbox').classList.toggle('hide', t.src !== 'bc');
   if (t.src !== 'yt') { try { yt && ytReady && yt.pauseVideo() } catch { } }
   if (t.src !== 'am') a.pause();
@@ -394,6 +410,9 @@ function play(t, gesture) {
     else $('#tapplay').classList.remove('hide');
   }
 }
+$('#art').addEventListener('error', () => { const fb = cur && thumb(cur.game); if (fb && $('#art').getAttribute('src') !== fb) $('#art').src = fb });
+addEventListener('online', () => { if (view === 'swipe' && cur) play(cur, false) });
+addEventListener('offline', () => { if (view === 'swipe' && cur) show(false) });
 $('#tapplay').onclick = () => { unlocked = true; $('#tapplay').classList.add('hide'); if (cur && cur.src === 'am') $('#aud').play().catch(() => { }) };
 
 function rate(r) {
@@ -481,5 +500,6 @@ function route() {
 }
 addEventListener('hashchange', route);
 drawSky();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
 boot().catch(() => status('Couldn’t load the library files. Refresh to try again.'));
 }
