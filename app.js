@@ -501,8 +501,8 @@ function scoreTrack(t, P) {
   t.why = why; return sc + Math.random() * .5;
 }
 function forYouQueue(pool) {
-  const P = tasteProfile();
-  const scored = pool.map(t => [scoreTrack(t, P), t]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
+  const P = tasteProfile(), like = skipIndex();
+  const scored = pool.map(t => [scoreTrack(t, P) - 2 * like(t), t]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
   // Spread games out: never the same game within 5 cards, and mix in untried games now and then.
   const out = [], recent = [], left = scored.slice();
   while (left.length && out.length < 400) {
@@ -513,12 +513,19 @@ function forYouQueue(pool) {
   }
   return out;
 }
+// Songs whose names match ones you skipped ("Battle OST 1" → "Battle OST 2", "Boss 1" → "Boss 2", Day → Night).
+const titleBase = t => norm(String(t).replace(/[\(\[][^)\]]*[\)\]]/g, ' ').replace(/~.*$/, '').replace(/\b(\d+|i{1,3}|iv|v|ver(sion)?|remix|mix|alt(ernate)?|ost|bgm|theme|part|phase|act|vol)\b/gi, ' '));
+function skipIndex() {
+  const same = new Set(), any = {};
+  for (const v of Object.values(votes)) if (v.r === 'skip') { const b = titleBase(v.t || ''); if (!b) continue; same.add(v.gid + '|' + b); if (b.includes(' ')) any[b] = (any[b] || 0) + 1 }
+  return t => { const b = titleBase(t.title); if (!b) return 0; if (same.has(t.gid + '|' + b)) return 1; return (any[b] || 0) >= 2 ? .5 : 0 };
+}
 function buildQueue() {
   if (scope === 'foryou') { queue = forYouQueue(games.filter(g => !hidden.has(g.id)).flatMap(tracksOf).filter(t => !rated(t))); return }
   if (scope === 'liked') { queue = Object.entries(votes).filter(([, v]) => v.r === 'like' && !v.rv).map(([k, v]) => fromVote(k, v)).sort((a, b) => rnd(a.key) - rnd(b.key)); return }
   const gs = scope === 'all' ? games.filter(g => !hidden.has(g.id)) : [byId[scope]].filter(Boolean);
   queue = gs.flatMap(tracksOf).filter(t => !rated(t));
-  if (scope === 'all') queue.sort((a, b) => rnd(a.key) - rnd(b.key));
+  if (scope === 'all') { const like = skipIndex(); queue.sort((a, b) => (rnd(a.key) + like(a) * 1.5) - (rnd(b.key) + like(b) * 1.5)) }
 }
 function art(t) { if (t.vars) t = t.vars[t.vi || 0]; return t.src === 'yt' ? `https://i.ytimg.com/vi/${t.v}/hqdefault.jpg` : t.src === 'am' ? t.art : thumb(t.game) }
 function link(t) { if (t.vars) t = t.vars[t.vi || 0]; return t.src === 'yt' ? `https://www.youtube.com/watch?v=${t.v}${t.s ? '&t=' + t.s + 's' : ''}` : t.src === 'am' ? t.u : `https://bandcamp.com/EmbeddedPlayer/track=${t.b}/size=large/tracklist=false/` }
@@ -612,6 +619,7 @@ function rate(r) {
   queue.shift(); unlocked = true;
   // "For you" re-learns from your swipes every 10 cards.
   if (scope === 'foryou' && (++fySince >= 10 || queue.length < 20)) { fySince = 0; buildQueue() }
+  else if (scope === 'all' && r === 'skip') { const like = skipIndex(); queue = [...queue.filter(x => !like(x)), ...queue.filter(x => like(x))] }
   show(true); renderCount();
 }
 function fly(r) {
