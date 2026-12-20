@@ -114,6 +114,12 @@ nav a.on{background:#243a35;color:var(--mint)}
 <style>
 .swipe{max-width:460px;margin:0 auto;padding:16px}
 .scope{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+.opts{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin:-4px 0 12px;font-size:14px;color:var(--mute)}
+.opts select{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:16px;margin-left:4px}
+.opts input{width:18px;height:18px;accent-color:var(--mint);vertical-align:-3px}
+.vchips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+.vchip{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:4px 12px;font-size:14px;min-height:34px}
+.vchip.on{background:var(--mint);color:var(--mint-ink);border-color:var(--mint);font-weight:700}
 .scope select{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:44px;font-size:16px}
 .deck{position:relative;height:calc((min(100vw,460px) - 32px) * .625 + 150px)}
 .card{position:absolute;inset:0;background:var(--panel);border:1px solid var(--line);border-radius:20px;overflow:hidden;display:flex;flex-direction:column;touch-action:none;user-select:none}
@@ -140,13 +146,14 @@ nav a.on{background:#243a35;color:var(--mint)}
 </style>
 <section id="v-swipe" class="hide">
  <div class="swipe">
-  <div class="scope"><select id="scope" aria-label="Which games to swipe"></select><select id="minlen" aria-label="Shortest track to include" style="flex:none;width:auto"><option value="0">Any length</option><option value="15">15s+</option><option value="30">30s+</option><option value="45">45s+</option><option value="60">1 min+</option></select></div>
+  <div class="scope"><select id="scope" aria-label="Which games to swipe"></select></div>
+  <div class="opts"><label>Shortest <select id="minlen"><option value="0">Any length</option><option value="15">15s</option><option value="30">30s</option><option value="45">45s</option><option value="60">1 min</option></select></label><label><input type="checkbox" id="hidealt"> Hide alternate takes</label></div>
   <div class="deck" id="deck">
    <div class="card back hide" id="card-back"><div class="media"><img alt=""></div><div class="meta"><div class="ttl"></div><div class="sub"></div></div></div>
    <div class="card" id="card">
     <div class="stamp like">LIKE</div><div class="stamp skip">SKIP</div><div class="stamp love">LOVE</div>
     <div class="media" id="media"><img id="art" alt=""><div id="ytbox" class="hide"><div id="yt"></div></div><div id="bcbox" class="hide"></div><button class="tapplay hide" id="tapplay">▶ Tap to play</button></div>
-    <div class="meta"><div class="ttl" id="c-title"></div><div class="sub" id="c-game"></div><div class="sub" id="c-tags"></div><div class="row" style="margin-top:auto"><button class="link" id="c-hide" style="color:var(--mute);font-weight:400">Hide this game</button></div></div>
+    <div class="meta"><div class="ttl" id="c-title"></div><div class="sub" id="c-game"></div><div class="vchips" id="c-vars"></div><div class="sub" id="c-tags"></div><div class="row" style="margin-top:auto"><button class="link" id="c-hide" style="color:var(--mute);font-weight:400">Hide this game</button></div></div>
    </div>
    <div class="empty hide" id="empty"></div>
   </div>
@@ -224,6 +231,6 @@ dialog .row{margin-top:16px;justify-content:flex-end}
 </style>
 <dialog id="dlg"><form method="dialog" id="dlg-form"></form></dialog>
 
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

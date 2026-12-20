@@ -4,6 +4,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const load = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d } catch { return d } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { } };
+const norm = s => s.toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9é]+/g, ' ').trim();
 const fmt = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0') };
 
 // ---------- fixed data from the original Trackpick ----------
@@ -96,7 +97,7 @@ function buildDerived() {
 
 // ---------- tracks ----------
 function gameAlbums(g) { return albChoice[g.id] || g.albums }
-function tracksOf(g) {
+function rawTracks(g) {
   const out = [], seen = new Set();
   const push = t => { if (seen.has(t.key)) return; seen.add(t.key); if (t.dur != null && t.dur < minLen && !votes[t.key]) return; out.push(t) };
   for (const t of g.emb) {
@@ -107,8 +108,38 @@ function tracksOf(g) {
   for (const id of ids) { const c = amCache[id]; if (c) push({ key: 'a:' + id, src: 'am', id, title: c[0], artist: c[1], p: c[2], art: c[3], u: c[4], dur: c[6] ?? null, gid: g.id, game: g.name }) }
   return out;
 }
+// Variations of one theme (Day/Night, seasons, phases, 8-bit and music-box versions) share a card.
+const VAR_P = /\s*[\(\[]\s*((?:day|night|dusk|morning|evening|daytime|nighttime)|(?:spring|summer|autumn|fall|winter)(?:\s*[\/&,]\s*(?:spring|summer|autumn|fall|winter))*|8-bit(?: version)?|music box(?: version)?|(?:phase|part) \d+|pokémon (?:black|white))\s*[\)\]]/i;
+const VAR_S = /\s*(?:-\s*)?\b((?:phase|part) \d+|8-bit version|music box version)\s*$/i;
+// Near-copies of one recording (no-intro cuts, karaoke, betas…) are hidden when the original is there.
+const ALT_P = /\s*[\(\[]\s*(no intro(?: version)?|karaoke|beta(?: version)?(?: \d)?|short(?: ver(?:sion|\.)?)?|japanese version|alternate(?: arrange)?|prototype|early|initial version|reversed|w\/o intro)\s*[\)\]]/i;
+const ALT_S = /\s+(karaoke|japanese version)\s*$/i;
+function splitVar(t) {
+  let m = t.match(VAR_P); if (m) return { base: t.replace(m[0], ' ').replace(/\s+/g, ' ').trim(), label: m[1] };
+  m = t.match(VAR_S); if (m) return { base: t.slice(0, m.index).trim(), label: m[1] };
+  return { base: t, label: '' };
+}
+function altBase(t) { let m = t.match(ALT_P); if (m) return t.replace(m[0], ' ').replace(/\s+/g, ' ').trim(); m = t.match(ALT_S); return m ? t.slice(0, m.index).trim() : null }
+let hideAlt = load('tp-hidealt', true);
+function tracksOf(g) {
+  let list = rawTracks(g);
+  if (hideAlt) { const names = new Set(list.map(t => norm(t.title))); list = list.filter(t => { const b = altBase(t.title); return !(b && names.has(norm(b)) && !votes[t.key]) }) }
+  const groups = new Map();
+  for (const t of list) { const sv = splitVar(t.title), k = norm(sv.base); t.vlabel = sv.label; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t) }
+  const out = [], done = new Set();
+  for (const t of list) {
+    const k = norm(splitVar(t.title).base), mem = groups.get(k);
+    if (mem.length < 2 || !mem.some(m => m.vlabel)) { out.push(t); continue }
+    if (done.has(k)) continue; done.add(k);
+    mem.forEach((m, i) => m.vname = m.vlabel ? m.vlabel.replace(/\b\w/g, c => c.toUpperCase()) : 'Original');
+    out.push({ key: 'g:' + g.id + ':' + k, vars: mem, vi: 0, title: splitVar(mem[0].title).base, src: mem[0].src, gid: g.id, game: g.name });
+  }
+  return out;
+}
+const rated = t => t.vars ? t.vars.some(v => votes[v.key]) : !!votes[t.key];
+const act = () => cur && cur.vars ? cur.vars[cur.vi] : cur;
 function needsLoad(g) { return g.amIds.some(id => !(id in amCache)) || gameAlbums(g).some(a => !albCache[a] || (!albCache[a].length && !g.triedFix)) }
-function stats(g) { const t = tracksOf(g); return { n: t.length, left: t.filter(x => !votes[x.key]).length } }
+function stats(g) { const t = tracksOf(g); return { n: t.length, left: t.filter(x => !rated(x)).length } }
 function srcOf(g) { const s = new Set(); if (g.emb.some(t => t.b)) s.add('bc'); if (g.emb.some(t => t.v)) s.add('yt'); if (g.amIds.length || gameAlbums(g).length) s.add('am'); return s }
 
 // ---------- Apple Music lookups (iTunes API, JSONP) ----------
@@ -172,7 +203,6 @@ async function loadAllAlbums() {
   addLengths();
 }
 // Apple sometimes retires an album ID. Find the album again by name.
-const norm = s => s.toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 async function replaceAlbum(g, dead) {
   const d = await jsonp('https://itunes.apple.com/search?country=us&entity=album&limit=15&term=' + encodeURIComponent(g.name.replace(/\(.*?\)/g, '').trim()));
   const want = norm(g.name.replace(/\(.*?\)/g, ''));
@@ -298,7 +328,7 @@ function openDlg(html, onSubmit) {
   form.onsubmit = e => { const val = e.submitter && e.submitter.value; if (val && val !== 'cancel') onSubmit(val, e) };
 }
 function editGame(g) {
-  const st = stats(g), skips = tracksOf(g).filter(t => votes[t.key] && votes[t.key].r === 'skip').length;
+  const st = stats(g), skips = rawTracks(g).filter(t => votes[t.key] && votes[t.key].r === 'skip').length;
   openDlg(`<h3>${esc(g.name)}</h3><p class="muted">${st.n} tracks · ${st.left} left · ${skips} skipped</p>
   <div class="row" style="justify-content:flex-start;flex-wrap:wrap">
    <button class="btn" value="skips" ${skips ? '' : 'disabled'}>Bring back skipped</button>
@@ -306,7 +336,7 @@ function editGame(g) {
    ${g.custom ? '<button class="btn" value="del">Delete game</button>' : ''}
    ${g.series ? '<button class="btn" value="unpick">Remove from library</button>' : ''}
   </div><div class="row"><button class="btn" value="cancel">Close</button></div>`, val => {
-    if (val === 'skips') { for (const t of tracksOf(g)) if (votes[t.key] && votes[t.key].r === 'skip') delete votes[t.key]; save('tp-votes', votes) }
+    if (val === 'skips') { for (const t of rawTracks(g)) if (votes[t.key] && votes[t.key].r === 'skip') delete votes[t.key]; save('tp-votes', votes) }
     if (val === 'hide') { hidden.add(g.id); save('tp-hidden', [...hidden]) }
     if (val === 'del') { custom = custom.filter(c => c.id !== g.id); save('tp-custom', custom); buildDerived() }
     if (val === 'unpick') { const [, sid, ...rest] = g.id.split(':'); picked.delete(sid + '|' + rest.join(':')); save('tp-series', [...picked]); buildDerived() }
@@ -372,6 +402,8 @@ function renderScope() {
   $('#scope').innerHTML = `<option value="all">All games, shuffled</option>` + (liked ? `<option value="liked" ${scope === 'liked' ? 'selected' : ''}>♥ Liked songs: pick your loves</option>` : '') + opts.map(([g, s]) => `<option value="${esc(g.id)}" ${g.id === scope ? 'selected' : ''}>${esc(g.name)} · ${s.left} left</option>`).join('');
 }
 $('#minlen').value = String(minLen);
+$('#hidealt').checked = hideAlt;
+$('#hidealt').onchange = () => { hideAlt = $('#hidealt').checked; save('tp-hidealt', hideAlt); renderScope(); buildQueue(); show(true); renderList() };
 $('#minlen').onchange = () => { minLen = +$('#minlen').value; save('tp-minlen', minLen); renderScope(); buildQueue(); show(true); renderList() };
 $('#scope').onchange = () => { scope = $('#scope').value; save('tp-scope', scope); buildQueue(); show(false) };
 // Turn a saved vote back into a playable track.
@@ -383,11 +415,11 @@ function fromVote(k, v) {
 function buildQueue() {
   if (scope === 'liked') { queue = Object.entries(votes).filter(([, v]) => v.r === 'like' && !v.rv).map(([k, v]) => fromVote(k, v)).sort((a, b) => rnd(a.key) - rnd(b.key)); return }
   const gs = scope === 'all' ? games.filter(g => !hidden.has(g.id)) : [byId[scope]].filter(Boolean);
-  queue = gs.flatMap(tracksOf).filter(t => !votes[t.key]);
+  queue = gs.flatMap(tracksOf).filter(t => !rated(t));
   if (scope === 'all') queue.sort((a, b) => rnd(a.key) - rnd(b.key));
 }
-function art(t) { return t.src === 'yt' ? `https://i.ytimg.com/vi/${t.v}/hqdefault.jpg` : t.src === 'am' ? t.art : thumb(t.game) }
-function link(t) { return t.src === 'yt' ? `https://www.youtube.com/watch?v=${t.v}${t.s ? '&t=' + t.s + 's' : ''}` : t.src === 'am' ? t.u : `https://bandcamp.com/EmbeddedPlayer/track=${t.b}/size=large/tracklist=false/` }
+function art(t) { if (t.vars) t = t.vars[t.vi || 0]; return t.src === 'yt' ? `https://i.ytimg.com/vi/${t.v}/hqdefault.jpg` : t.src === 'am' ? t.art : thumb(t.game) }
+function link(t) { if (t.vars) t = t.vars[t.vi || 0]; return t.src === 'yt' ? `https://www.youtube.com/watch?v=${t.v}${t.s ? '&t=' + t.s + 's' : ''}` : t.src === 'am' ? t.u : `https://bandcamp.com/EmbeddedPlayer/track=${t.b}/size=large/tracklist=false/` }
 function srcName(t) { return { yt: 'YouTube', am: 'Apple Music preview', bc: 'Bandcamp' }[t.src] }
 function show(gesture) {
   cur = queue[0] || null;
@@ -401,14 +433,24 @@ function show(gesture) {
     const ta = $('#to-all'); if (ta) ta.onclick = () => { scope = 'all'; save('tp-scope', scope); renderScope(); buildQueue(); show(true) };
     $('#prog').textContent = ''; return;
   }
+  const a = act();
   $('#c-title').textContent = cur.title;
-  $('#c-game').textContent = cur.game + (cur.artist ? ' · ' + cur.artist : '');
+  $('#c-game').textContent = cur.game + (a.artist ? ' · ' + a.artist : '');
+  $('#c-vars').innerHTML = cur.vars ? cur.vars.map((v, i) => `<button class="vchip ${i === cur.vi ? 'on' : ''}" data-vi="${i}">${esc(v.vname)}</button>`).join('') : '';
   $('#c-hide').classList.toggle('hide', scope === 'liked');
-  const len = cur.dur != null ? fmt(cur.dur) : '';
-  $('#c-tags').innerHTML = `<span class="tag">${srcName(cur)}</span>${len ? `<span class="tag">${len}</span>` : ''}`;
+  const len = a.dur != null ? fmt(a.dur) : '';
+  $('#c-tags').innerHTML = `<span class="tag">${srcName(a)}</span>${len ? `<span class="tag">${len}</span>` : ''}`;
   $('#prog').textContent = scope === 'liked' ? queue.length + (queue.length === 1 ? ' liked song' : ' liked songs') + ' left · ↑ love · → keep liked · ← remove' : queue.length + ' left' + (scope === 'all' ? ' across your games' : ' in ' + cur.game);
-  play(cur, gesture);
+  play(a, gesture);
 }
+$('#c-vars').onclick = e => {
+  const b = e.target.closest('[data-vi]'); if (!b || !cur) return;
+  cur.vi = +b.dataset.vi; unlocked = true;
+  [...$('#c-vars').children].forEach((x, i) => x.classList.toggle('on', i === cur.vi));
+  const a = act(); const len = a.dur != null ? fmt(a.dur) : '';
+  $('#c-tags').innerHTML = `<span class="tag">${srcName(a)}</span>${len ? `<span class="tag">${len}</span>` : ''}`;
+  play(a, true);
+};
 
 // players
 let yt = null, ytReady = false, ytWant = null;
@@ -449,13 +491,13 @@ function play(t, gesture) {
   }
 }
 $('#art').addEventListener('error', () => { const fb = cur && thumb(cur.game); if (fb && $('#art').getAttribute('src') !== fb) $('#art').src = fb });
-addEventListener('online', () => { if (view === 'swipe' && cur) play(cur, false) });
+addEventListener('online', () => { if (view === 'swipe' && cur) play(act(), false) });
 addEventListener('offline', () => { if (view === 'swipe' && cur) show(false) });
 $('#tapplay').onclick = () => { unlocked = true; $('#tapplay').classList.add('hide'); if (cur && cur.src === 'am') $('#aud').play().catch(() => { }) };
 
 function rate(r) {
   if (!cur) return;
-  const t = cur;
+  const t = act();
   if (scope === 'liked') {
     const before = { ...votes[t.key] };
     if (r === 'like') votes[t.key].rv = 1; else { votes[t.key].r = r; delete votes[t.key].rv }
@@ -463,7 +505,7 @@ function rate(r) {
     fly(r); queue.shift(); unlocked = true; show(true); renderCount(); return;
   }
   votes[t.key] = { r, t: t.title, a: t.artist || '', g: t.game, gid: t.gid, src: t.src, v: t.v, s: t.s, e: t.e, b: t.b, p: t.p, u: t.u, at: Date.now() };
-  save('tp-votes', votes); history.push(t);
+  save('tp-votes', votes); history.push({ item: cur, key: t.key });
   fly(r);
   queue.shift(); unlocked = true; show(true); renderCount();
 }
@@ -481,10 +523,9 @@ function fly(r) {
 }
 function undo() {
   const h = history.pop(); if (!h) return;
-  const t = h.before ? h.t : h;
-  if (h.before) votes[t.key] = h.before; else delete votes[t.key];
+  if (h.before) votes[h.t.key] = h.before; else delete votes[h.key];
   save('tp-votes', votes);
-  queue.unshift(t); show(true); renderCount();
+  queue.unshift(h.before ? h.t : h.item); show(true); renderCount();
 }
 // Hide the current game without leaving the swipe screen.
 let lastHidden = null;
@@ -498,7 +539,7 @@ $('#c-hide').onclick = () => {
   $('#unhide-one').onclick = () => { hidden.delete(lastHidden.id); save('tp-hidden', [...hidden]); $('#hid-note').classList.add('hide'); renderScope(); buildQueue(); show(true) };
 };
 $('#b-like').onclick = () => rate('like'); $('#b-skip').onclick = () => rate('skip'); $('#b-love').onclick = () => rate('love'); $('#undo').onclick = undo;
-$('#b-open').onclick = () => { if (cur) window.open(link(cur), '_blank', 'noopener') };
+$('#b-open').onclick = () => { if (cur) window.open(link(act()), '_blank', 'noopener') };
 addEventListener('keydown', e => {
   if (view !== 'swipe' || e.target.closest('input,select,textarea') || dlg.open) return;
   if (e.key === 'ArrowRight') rate('like'); else if (e.key === 'ArrowLeft') rate('skip'); else if (e.key === 'ArrowUp') { e.preventDefault(); rate('love') } else if (e.key === 'z' || e.key === 'Z') undo();
