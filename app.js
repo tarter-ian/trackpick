@@ -77,7 +77,7 @@ async function boot() {
     if (GROUP_IDS.has(gid)) continue;
     let p = 0; const amIds = (deltas || '').split(' ').filter(Boolean).map(d => (p += +d));
     // A full-length YouTube soundtrack replaces 30-second Apple Music previews.
-    if (full[id]) { games.push({ id: String(gid), name, albums: [], amIds: [], emb: full[id].tracks, label: 'YouTube', note: full[id].note === 'Full soundtrack' ? '' : full[id].note }); continue }
+    if (full[id]) { games.push({ id: String(gid), name, albums: NEW_ALBUMS[gid] || (+alb ? [+alb] : []), amIds, emb: full[id].tracks, label: 'YouTube', note: full[id].note === 'Full soundtrack' ? '' : full[id].note, ytFirst: true }); continue }
     const emb = cat[id];
     games.push({ id: String(gid), name, albums: NEW_ALBUMS[gid] || (+alb ? [+alb] : []), amIds, emb: emb ? emb.tracks : [], label: emb ? emb.label : '', note: (emb && emb.note) || NOTES[gid] || '' });
   }
@@ -111,7 +111,10 @@ function rawTracks(g) {
     else push({ key: 'y:' + t.v + ':' + (t.s || 0), src: 'yt', v: t.v, s: t.s, e: t.e, dur: t.e != null ? t.e - (t.s || 0) : null, title: t.title, gid: g.id, game: g.name });
   }
   const ids = [...g.amIds]; for (const a of gameAlbums(g)) if (albCache[a]) ids.push(...albCache[a]);
-  for (const id of ids) { const c = amCache[id]; if (c) push({ key: 'a:' + id, src: 'am', id, title: c[0], artist: c[1], p: c[2], art: c[3], u: c[4], dur: c[6] ?? null, gid: g.id, game: g.name }) }
+  // When a full YouTube soundtrack exists, Apple previews only fill in songs it doesn't have.
+  const ytKeys = g.ytFirst ? out.filter(t => t.src === 'yt').flatMap(t => [songKey(t.title), ...t.title.split(/\s+[-–—~]\s+/).map(songKey)]).filter(k => k.length > 2) : null;
+  const inYT = k => ytKeys.some(y => y === k || (k.length > 5 && (y.includes(k) || k.includes(y))));
+  for (const id of ids) { const c = amCache[id]; if (c && ytKeys && inYT(songKey(c[0]))) continue; if (c) push({ key: 'a:' + id, src: 'am', id, title: c[0], artist: c[1], p: c[2], art: c[3], u: c[4], dur: c[6] ?? null, gid: g.id, game: g.name }) }
   return out;
 }
 // Variations of one theme (Day/Night, seasons, phases, 8-bit and music-box versions) share a card.
@@ -144,6 +147,7 @@ function tracksOf(g) {
 }
 const rated = t => t.vars ? t.vars.some(v => votes[v.key]) : !!votes[t.key];
 const act = () => cur && cur.vars ? cur.vars[cur.vi] : cur;
+const songKey = t => norm(t.replace(/[\(\[][^)\]]*[\)\]]/g, ' ').split(/\s+[-–—]\s+/)[0].replace(/\b(feat|ft)\b.*$/i, ''));
 function needsLoad(g) { return g.amIds.some(id => !(id in amCache)) || gameAlbums(g).some(a => !albCache[a] || (!albCache[a].length && !g.triedFix)) }
 function stats(g) { const t = tracksOf(g); return { n: t.length, left: t.filter(x => !rated(x)).length } }
 function srcOf(g) { const s = new Set(); if (g.emb.some(t => t.b)) s.add('bc'); if (g.emb.some(t => t.v)) s.add('yt'); if (g.amIds.length || gameAlbums(g).length) s.add('am'); return s }
