@@ -1,0 +1,485 @@
+{
+// ---------- small helpers ----------
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const load = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d } catch { return d } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { } };
+const fmt = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0') };
+
+// ---------- fixed data from the original Trackpick ----------
+const GROUP_IDS = new Set([206, 208, 209, 231, 232]);
+const NEW_ALBUMS = { 51: [1674176487, 1487813603], 54: [1842729435, 1895262124], 73: [787401656], 82: [1761685117], 88: [584589830, 584597653, 584608514, 584610004, 584632299], 98: [6789244817], 200: [1867885113, 1867890087, 1517734578, 1590458296, 1619201163, 1683424173, 1741037337], 212: [1465490842, 1465484691], 213: [1109391252], 215: [478172081, 1048147208, 1876022190], 216: [1755203448, 1884258947], 219: [1437468213, 1356296103], 221: [1175097476, 1438966844, 1593255890], 224: [1489505171], 226: [1530256320] };
+const NOTES = { 34: 'Trailer only · No album verified', 51: 'Black Jacket · Two Vanbur songs only', 54: 'Single + extended EP', 73: 'Eirik Suhrke · Spelunky', 82: 'Mike Klubnika · BUCKSHOT ROULETTE', 88: 'Ōkami Shirabe no Maki · Volumes 1–5', 91: 'Commits Tax Evasion · Select your game', 98: 'Denshattack! · Original Game Soundtrack', 200: 'C418 and selected updates', 212: 'Volumes 1 and 2', 215: 'Volumes 1, 3 and 5', 216: 'Volumes 1 and 2' };
+
+// Series checklist. Items with a key have a soundtrack in data/series.txt.
+const SERIES = [
+  { id: 'mp', name: 'Mario Party', sections: [
+    ['Mario Party · Consoles', ['Mario Party (N64)', 'Mario Party 2', 'Mario Party 3', 'Mario Party 4', 'Mario Party 5', 'Mario Party 6', 'Mario Party 7', 'Mario Party 8|mp-8', 'Mario Party 9', 'Mario Party 10', 'Super Mario Party', 'Mario Party Superstars', 'Super Mario Party Jamboree', 'Jamboree TV (Switch 2)']],
+    ['Mario Party · Handhelds', ['Mario Party-e', 'Mario Party Advance', 'Mario Party DS|mp-ds', 'Mario Party: Island Tour', 'Mario Party: Star Rush', 'Mario Party: The Top 100']]] },
+  { id: 'pk', name: 'Pokémon', sections: [
+    ['Pokémon · Game Boy and DS', ['Red', 'Blue', 'Green', 'Yellow', 'Gold', 'Silver', 'Crystal', 'Ruby', 'Sapphire', 'Emerald', 'FireRed', 'LeafGreen', 'Diamond', 'Pearl', 'Platinum|pkmn-platinum', 'HeartGold', 'SoulSilver', 'Black|pkmn-black', 'White', 'Black 2|pkmn-black2', 'White 2']],
+    ['Pokémon · 3DS and Switch', ['X', 'Y', 'Omega Ruby', 'Alpha Sapphire', 'Sun|pkmn-sun', 'Moon', 'Ultra Sun', 'Ultra Moon', 'Let’s Go, Pikachu!', 'Let’s Go, Eevee!', 'Sword', 'Shield', 'Brilliant Diamond', 'Shining Pearl', 'Legends: Arceus', 'Scarlet', 'Violet', 'Legends: Z-A']],
+    ['Pokémon · Other games', ['Pokémon Snap', 'New Pokémon Snap', 'Stadium', 'Stadium 2', 'Colosseum', 'XD: Gale of Darkness', 'Battle Revolution', 'Pokémon Ranger', 'Ranger: Shadows of Almia', 'Ranger: Guardian Signs', 'Pokémon Pinball', 'Pinball: Ruby & Sapphire', 'Pokémon Trading Card Game (Game Boy)', 'Pokémon TCG Online', 'Pokémon TCG Live', 'Pokémon TCG Pocket', 'Pokémon GO|pkmn-go', 'Pokémon Masters EX', 'Pokémon UNITE', 'Pokémon Sleep', 'Pokémon Quest', 'Pokémon Shuffle', 'Pokémon Café Mix / Café ReMix', 'Pokémon Rumble', 'Pokémon Rumble Blast', 'Pokémon Rumble World', 'Pokémon Conquest', 'Pokémon Battle Trozei', 'Pokémon Puzzle League', 'Pokkén Tournament / DX', 'PokéPark Wii: Pikachu’s Adventure', 'PokéPark 2: Wonders Beyond', 'Detective Pikachu', 'Detective Pikachu Returns', 'Pokémon Champions', 'Pokémon Pokopia']]] },
+  { id: 'pmd', name: 'Mystery Dungeon', sections: [
+    ['Pokémon Mystery Dungeon', ['Red Rescue Team', 'Blue Rescue Team', 'Explorers of Time|pmd-time', 'Explorers of Darkness', 'Explorers of Sky', 'Gates to Infinity', 'Super Mystery Dungeon', 'Rescue Team DX', 'Adventure Squad (WiiWare)']]] },
+  { id: 'fw', name: 'Fireboy and Watergirl', sections: [
+    ['Fireboy and Watergirl', ['1 · The Forest Temple|fw-1', '2 · The Light Temple', '3 · The Ice Temple', '4 · The Crystal Temple', '5 · Elements', '6 · Fairy Tales', '7 · Friends']]] },
+  { id: 'papa', name: 'Papa’s games', sections: [
+    ['Papa’s games', ['Papa’s Pizzeria|papa-pizzeria', 'Papa’s Burgeria', 'Papa’s Taco Mia!', 'Papa’s Freezeria', 'Papa’s Pancakeria', 'Papa’s Wingeria', 'Papa’s Hot Doggeria', 'Papa’s Cupcakeria', 'Papa’s Pastaria', 'Papa’s Donuteria', 'Papa’s Cheeseria', 'Papa’s Bakeria', 'Papa’s Sushiria', 'Papa’s Scooperia', 'Papa’s Mocharia', 'Papa’s Cluckeria', 'Papa’s Paleteria', 'Papa Louie: When Pizzas Attack!', 'Papa Louie 2: When Burgers Attack!', 'Papa Louie 3: When Sundaes Attack!', 'Papa’s Pizzeria Deluxe', 'Papa’s Freezeria Deluxe', 'Papa’s Paleteria Deluxe', 'Papa Louie Pals', 'Slider Scouts']]] }
+];
+const SERIES_NAME = { mp: n => n.startsWith('Mario') || n.startsWith('Super') || n.startsWith('Jamboree') ? n : 'Mario Party: ' + n, pk: n => n.startsWith('Pok') || n.startsWith('Detective') ? n : 'Pokémon ' + n, pmd: n => 'Pokémon Mystery Dungeon: ' + n, fw: n => 'Fireboy and Watergirl ' + n, papa: n => n };
+const SERIES_DEFAULT = ['mp|Mario Party 8', 'mp|Mario Party DS', 'pk|Platinum', 'pk|Black', 'pk|Black 2', 'pk|Sun', 'pk|Pokémon GO', 'pmd|Explorers of Time', 'fw|1 · The Forest Temple', 'papa|Papa’s Pizzeria'];
+
+// ---------- state ----------
+let votes = load('tp-votes', {});          // key -> {r, t, a, g, gid, src, v, s, e, b, p, u}
+let hidden = new Set(load('tp-hidden', []));
+let custom = load('tp-custom', []);        // [{id, name, tracks:[{title,v,s,e}]}]
+let picked = new Set(load('tp-series', SERIES_DEFAULT));
+let amCache = load('tp-am-v1', {});         // trackId -> [title, artist, preview, art, url, albumId] or 0 when missing
+let albCache = load('tp-alb-v1', {});       // albumId -> [trackIds]
+let albChoice = load('tp-alb-choice', {});  // gameId -> [albumIds] picked by hand
+let games = [], byId = {}, seriesTracks = {};
+let history = [];
+
+// ---------- parse data files ----------
+function parseBlocks(txt) {
+  const out = {}; let cur = null, v = null;
+  for (const line of txt.split('\n')) {
+    if (!line) continue;
+    if (line[0] === '#') { const [id, label, note] = line.slice(1).split('|'); cur = out[id] = { label, note: note || '', tracks: [] }; v = null; continue }
+    if (line[0] === '@') { v = line.slice(1); continue }
+    const parts = line.split('|'); let title = parts[0], t = { title };
+    for (const p of parts.slice(1)) {
+      if (p[0] === 'b') t.b = p.slice(1);
+      else if (/^\d+(-\d+)?$/.test(p)) { const [s, e] = p.split('-'); t.s = +s; if (e) t.e = +e }
+      else title += '|' + p;
+    }
+    t.title = title;
+    if (!t.b) t.v = v;
+    cur.tracks.push(t);
+  }
+  return out;
+}
+
+async function boot() {
+  status('Loading library…');
+  const [g, c, s] = await Promise.all(['data/games.txt', 'data/catalog.txt', 'data/series.txt'].map(u => fetch(u).then(r => r.text())));
+  const cat = parseBlocks(c); seriesTracks = parseBlocks(s);
+  for (const line of g.split('\n')) {
+    if (!line) continue;
+    const [id, name, alb, , deltas] = line.split('|'); const gid = +id;
+    if (GROUP_IDS.has(gid)) continue;
+    let p = 0; const amIds = (deltas || '').split(' ').filter(Boolean).map(d => (p += +d));
+    const emb = cat[id];
+    games.push({ id: String(gid), name, albums: NEW_ALBUMS[gid] || (+alb ? [+alb] : []), amIds, emb: emb ? emb.tracks : [], label: emb ? emb.label : '', note: (emb && emb.note) || NOTES[gid] || '' });
+  }
+  buildDerived();
+  route();
+  render();
+  status('');
+  resolveAppleIds();
+}
+
+function buildDerived() {
+  games = games.filter(g => !g.series && !g.custom);
+  for (const key of picked) {
+    const [sid, item] = key.split('|');
+    const ser = SERIES.find(x => x.id === sid); if (!ser) continue;
+    const full = ser.sections.flatMap(x => x[1]).find(n => n.split('|')[0] === item); if (!full) continue;
+    const dk = full.split('|')[1]; const blk = dk && seriesTracks[dk];
+    games.push({ id: 's:' + sid + ':' + item, name: SERIES_NAME[sid](item), albums: [], amIds: [], emb: blk ? blk.tracks : [], label: blk ? blk.label : '', note: blk ? blk.note : 'No soundtrack yet', series: true, searchOnly: !blk });
+  }
+  for (const c of custom) games.push({ id: c.id, name: c.name, albums: [], amIds: [], emb: c.tracks, label: 'YouTube', note: 'Added by you', custom: true });
+  byId = Object.fromEntries(games.map(g => [g.id, g]));
+}
+
+// ---------- tracks ----------
+function gameAlbums(g) { return albChoice[g.id] || g.albums }
+function tracksOf(g) {
+  const out = [], seen = new Set();
+  const push = t => { if (!seen.has(t.key)) { seen.add(t.key); out.push(t) } };
+  for (const t of g.emb) {
+    if (t.b) push({ key: 'b:' + t.b, src: 'bc', b: t.b, title: t.title, gid: g.id, game: g.name });
+    else push({ key: 'y:' + t.v + ':' + (t.s || 0), src: 'yt', v: t.v, s: t.s, e: t.e, title: t.title, gid: g.id, game: g.name });
+  }
+  const ids = [...g.amIds]; for (const a of gameAlbums(g)) if (albCache[a]) ids.push(...albCache[a]);
+  for (const id of ids) { const c = amCache[id]; if (c) push({ key: 'a:' + id, src: 'am', id, title: c[0], artist: c[1], p: c[2], art: c[3], u: c[4], gid: g.id, game: g.name }) }
+  return out;
+}
+function needsLoad(g) { return g.amIds.some(id => !(id in amCache)) || gameAlbums(g).some(a => !albCache[a]) }
+function stats(g) { const t = tracksOf(g); return { n: t.length, left: t.filter(x => !votes[x.key]).length } }
+function srcOf(g) { const s = new Set(); if (g.emb.some(t => t.b)) s.add('bc'); if (g.emb.some(t => t.v)) s.add('yt'); if (g.amIds.length || gameAlbums(g).length) s.add('am'); return s }
+
+// ---------- Apple Music lookups (iTunes API, JSONP) ----------
+let cbn = 0;
+function jsonp(url) {
+  return new Promise((res, rej) => {
+    const cb = 'tpcb' + (++cbn), s = document.createElement('script');
+    const done = () => { clearTimeout(t); delete window[cb]; s.remove() };
+    const t = setTimeout(() => { done(); rej(new Error('timeout')) }, 15000);
+    window[cb] = d => { done(); res(d) };
+    s.onerror = () => { done(); rej(new Error('network')) };
+    s.src = url + '&callback=' + cb; document.head.appendChild(s);
+  });
+}
+const IT = 'https://itunes.apple.com/lookup?country=us';
+function keepTrack(r) { amCache[r.trackId] = [r.trackName, r.artistName, r.previewUrl || '', (r.artworkUrl100 || '').replace('100x100', '600x600'), r.trackViewUrl || '', r.collectionId] }
+async function lookupIds(ids) {
+  for (let i = 0; i < ids.length; i += 150) {
+    const part = ids.slice(i, i + 150);
+    const d = await jsonp(IT + '&id=' + part.join(','));
+    for (const r of d.results || []) if (r.wrapperType === 'track') keepTrack(r);
+    for (const id of part) if (!(id in amCache)) amCache[id] = 0;
+    save('tp-am-v1', amCache);
+  }
+}
+async function lookupAlbum(a) {
+  const d = await jsonp(IT + '&entity=song&limit=300&id=' + a);
+  const ids = [];
+  for (const r of d.results || []) if (r.wrapperType === 'track' && r.kind === 'song') { keepTrack(r); ids.push(r.trackId) }
+  albCache[a] = ids; save('tp-alb-v1', albCache); save('tp-am-v1', amCache);
+}
+async function resolveAppleIds() {
+  const need = [...new Set(games.flatMap(g => g.amIds.filter(id => !(id in amCache))))];
+  if (!need.length) return;
+  try {
+    for (let i = 0; i < need.length; i += 150) {
+      status('Loading Apple Music tracks… ' + Math.min(i + 150, need.length) + ' of ' + need.length);
+      await lookupIds(need.slice(i, i + 150));
+      render();
+    }
+    status('');
+  } catch { status('Apple Music didn’t answer. Apple tracks will load next time.') }
+}
+async function loadGame(g, quiet) {
+  try {
+    if (!quiet) status('Loading ' + g.name + '…');
+    const miss = g.amIds.filter(id => !(id in amCache)); if (miss.length) await lookupIds(miss);
+    for (const a of gameAlbums(g)) if (!albCache[a]) await lookupAlbum(a);
+    if (!quiet) status('');
+  } catch { status('Couldn’t reach Apple Music for ' + g.name + '. Try again in a moment.') }
+  render();
+}
+$('#load-all').onclick = async () => {
+  const list = games.filter(g => !hidden.has(g.id) && needsLoad(g));
+  let i = 0;
+  for (const g of list) { status('Loading albums… ' + (++i) + ' of ' + list.length + ' · ' + g.name); await loadGame(g, true) }
+  status(list.length ? 'All matched albums loaded.' : 'Everything is already loaded.');
+};
+function status(t) { $('#status').textContent = t }
+
+// ---------- pixel art ----------
+const PALS = [['#2b1d4f', '#f08bb4', '#5b3e8c'], ['#1c3b4f', '#7fd6e0', '#2e6c7a'], ['#4f1d2b', '#f0a36b', '#8c3e4e'], ['#1d4f2b', '#a8e07f', '#3e8c52'], ['#3b2b1c', '#e0c27f', '#7a5a2e'], ['#1d2b4f', '#b08bf0', '#3e4e8c'], ['#4f3a1d', '#f5d36b', '#8c6a3e'], ['#12313a', '#5fe0b0', '#1f6b5c']];
+const thumbCache = {};
+function thumb(name) {
+  let h = 0; for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const k = h % PALS.length + ':' + (h >> 3) % 4;
+  if (thumbCache[k]) return thumbCache[k];
+  const [sky, glow, hill] = PALS[h % PALS.length], c = document.createElement('canvas'); c.width = c.height = 10;
+  const x = c.getContext('2d');
+  x.fillStyle = sky; x.fillRect(0, 0, 10, 10); x.fillStyle = glow; x.globalAlpha = .45; x.fillRect(0, 4, 10, 3); x.globalAlpha = 1;
+  x.fillStyle = '#fff6d0'; const mx = 2 + (h >> 3) % 4; x.fillRect(mx, 1, 2, 2);
+  x.fillStyle = hill; x.fillRect(0, 6, 10, 4); x.fillStyle = '#0d0e14';
+  for (let i = 0; i < 10; i += 2) { const th = 1 + ((h >> i) & 1); x.fillRect(i, 8 - th, 1, th + 2) }
+  return thumbCache[k] = c.toDataURL();
+}
+function drawSky() {
+  const c = $('#sky'), x = c.getContext('2d'), W = c.width, H = c.height;
+  const bands = ['#2a1f55', '#3b2a72', '#53368a', '#7a4596', '#b0569c', '#e07aa6', '#f4a3a8'];
+  bands.forEach((b, i) => { x.fillStyle = b; x.fillRect(0, Math.floor(i * H * .62 / bands.length), W, Math.ceil(H * .62 / bands.length) + 1) });
+  let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  x.fillStyle = '#fff'; for (let i = 0; i < 40; i++) x.fillRect(Math.floor(rnd() * W), Math.floor(rnd() * H * .35), 1, 1);
+  x.fillStyle = '#fff3b8'; for (let yy = -7; yy <= 7; yy++) for (let xx = -7; xx <= 7; xx++) if (xx * xx + yy * yy <= 49) x.fillRect(148 + xx, 22 + yy, 1, 1);
+  const ridge = (base, amp, col, f) => { x.fillStyle = col; for (let i = 0; i < W; i++) { const y = Math.floor(base - amp * Math.abs(Math.sin(i * f) + Math.sin(i * f * 2.3) * .4)); x.fillRect(i, y, 1, H - y) } };
+  ridge(H * .62, 9, '#6d4a9a', .045); ridge(H * .72, 7, '#4a3478', .07);
+  x.fillStyle = '#2a1f4a'; for (let i = 0; i < W; i += 3) { const th = 6 + Math.floor(rnd() * 10), bx = i + Math.floor(rnd() * 2); for (let k = 0; k < th; k++) { const w = Math.max(1, Math.floor((th - k) / 3)); x.fillRect(bx - Math.floor(w / 2), H - 6 - k, w, 1) } }
+  x.fillRect(0, H - 7, W, 7);
+  x.fillStyle = '#1a1433'; x.fillRect(166, 30, 2, 36); x.fillRect(176, 30, 2, 36); x.fillRect(166, 46, 12, 1); x.fillRect(162, 24, 20, 7); x.fillRect(160, 31, 24, 2); x.fillRect(164, 21, 16, 3);
+  x.fillStyle = '#ffd98a'; x.fillRect(165, 26, 3, 3); x.fillRect(170, 26, 3, 3); x.fillRect(175, 26, 3, 3);
+  x.fillStyle = '#f08bb4'; x.fillRect(172, 15, 4, 2); x.fillStyle = '#1a1433'; x.fillRect(171, 15, 1, 6);
+}
+
+// ---------- library view ----------
+function render() {
+  renderList(); renderCount();
+  if (view === 'swipe') renderScope();
+  if (view === 'playlist') renderPlaylist();
+}
+function renderCount() { $('#pl-count').textContent = Object.values(votes).filter(v => v.r !== 'skip').length }
+$('#q').oninput = renderList; $('#src').onchange = renderList;
+function renderList() {
+  const q = $('#q').value.trim().toLowerCase(), f = $('#src').value;
+  const rows = [];
+  let total = 0, shown = 0, trackTotal = 0;
+  const order = [...games].sort((a, b) => rank(a) - rank(b));
+  for (const g of order) {
+    if (hidden.has(g.id)) continue; total++;
+    const st = stats(g); trackTotal += st.n;
+    const s = srcOf(g), nl = needsLoad(g);
+    if (q && !g.name.toLowerCase().includes(q)) continue;
+    if (f === 'ready' && !st.left) continue;
+    if (['yt', 'bc', 'am'].includes(f) && !s.has(f)) continue;
+    if (f === 'load' && !nl) continue;
+    if (f === 'series' && !g.series) continue;
+    if (f === 'done' && (st.left || !st.n)) continue;
+    shown++;
+    let meta, acts;
+    if (g.searchOnly) {
+      meta = '<span class="w">No soundtrack yet</span>';
+      acts = `<a class="btn sm" style="text-decoration:none;display:inline-flex;align-items:center" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(g.name + ' soundtrack')}">Find</a><button class="btn sm" data-add="${esc(g.name)}">Add tracks</button>`;
+    } else if (!st.n) {
+      const can = gameAlbums(g).length || g.amIds.length;
+      meta = can ? '<span class="w">Apple Music · Album matched</span>' : '<span class="w">' + esc(g.note || 'No album yet') + '</span>';
+      if (can && g.note) meta += ' · ' + esc(g.note);
+      acts = can ? `<button class="btn sm" data-load="${esc(g.id)}">Load album</button>` : `<button class="btn sm" data-find="${esc(g.id)}">Find album</button>`;
+    } else {
+      meta = `${st.n} track${st.n === 1 ? '' : 's'} · ${st.left ? st.left + ' left' : 'finished'}${nl ? ' · More to load' : ''}${g.note ? ' · ' + esc(g.note) : ''}`;
+      acts = `${nl ? `<button class="btn sm" data-load="${esc(g.id)}">Load</button>` : ''}<button class="btn sm" data-swipe="${esc(g.id)}" ${st.left ? '' : 'disabled'}>Swipe</button>`;
+    }
+    rows.push(`<div class="game"><img class="thumb" src="${thumb(g.name)}" alt=""><div class="info"><div class="gname">${esc(g.name)}</div><div class="gmeta">${meta}</div></div><div class="acts">${acts}<button class="btn sm" data-edit="${esc(g.id)}" aria-label="Edit ${esc(g.name)}">⋯</button></div></div>`);
+  }
+  $('#list').innerHTML = rows.join('') || '<div class="game"><div class="info muted">No games match.</div></div>';
+  $('#g-count').textContent = total;
+  $('#foot').innerHTML = `${trackTotal} tracks · Progress saved in this browser${hidden.size ? ` · <button class="link" id="unhide">Show ${hidden.size} hidden</button>` : ''}`;
+  const u = $('#unhide'); if (u) u.onclick = () => { hidden.clear(); save('tp-hidden', []); renderList() };
+}
+function rank(g) { const st = stats(g); if (g.searchOnly) return 4; if (!st.n) return 3; if (!st.left) return 2; return 1 }
+$('#list').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.swipe) { scope = b.dataset.swipe; save('tp-scope', scope); location.hash = 'swipe' }
+  if (b.dataset.load) loadGame(byId[b.dataset.load]);
+  if (b.dataset.edit) editGame(byId[b.dataset.edit]);
+  if (b.dataset.find) findAlbum(byId[b.dataset.find]);
+  if (b.dataset.add) addGame(b.dataset.add);
+};
+
+// ---------- dialogs ----------
+const dlg = $('#dlg'), form = $('#dlg-form');
+function openDlg(html, onSubmit) {
+  form.innerHTML = html; dlg.showModal();
+  form.onsubmit = e => { const val = e.submitter && e.submitter.value; if (val && val !== 'cancel') onSubmit(val, e) };
+}
+function editGame(g) {
+  const st = stats(g), skips = tracksOf(g).filter(t => votes[t.key] && votes[t.key].r === 'skip').length;
+  openDlg(`<h3>${esc(g.name)}</h3><p class="muted">${st.n} tracks · ${st.left} left · ${skips} skipped</p>
+  <div class="row" style="justify-content:flex-start;flex-wrap:wrap">
+   <button class="btn" value="skips" ${skips ? '' : 'disabled'}>Bring back skipped</button>
+   <button class="btn" value="hide">Hide game</button>
+   ${g.custom ? '<button class="btn" value="del">Delete game</button>' : ''}
+   ${g.series ? '<button class="btn" value="unpick">Remove from library</button>' : ''}
+  </div><div class="row"><button class="btn" value="cancel">Close</button></div>`, val => {
+    if (val === 'skips') { for (const t of tracksOf(g)) if (votes[t.key] && votes[t.key].r === 'skip') delete votes[t.key]; save('tp-votes', votes) }
+    if (val === 'hide') { hidden.add(g.id); save('tp-hidden', [...hidden]) }
+    if (val === 'del') { custom = custom.filter(c => c.id !== g.id); save('tp-custom', custom); buildDerived() }
+    if (val === 'unpick') { const [, sid, ...rest] = g.id.split(':'); picked.delete(sid + '|' + rest.join(':')); save('tp-series', [...picked]); buildDerived() }
+    render();
+  });
+}
+function parseTracklist(txt) {
+  const rows = [];
+  for (const l of txt.split('\n')) {
+    const m = l.match(/(\d{1,2}(?::\d{2}){1,2})/); if (!m) continue;
+    const s = m[1].split(':').map(Number).reduce((a, b) => a * 60 + b, 0);
+    const t = l.replace(m[0], '').replace(/^[\s\-–—:|.)\]]+|[\s\-–—:|(\[]+$/g, '').trim();
+    if (t) rows.push({ title: t, s });
+  }
+  rows.sort((a, b) => a.s - b.s);
+  rows.forEach((r, i) => { if (rows[i + 1]) r.e = rows[i + 1].s });
+  return rows;
+}
+function ytId(u) { const m = String(u).match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([\w-]{11})/) || String(u).match(/^([\w-]{11})$/); return m && m[1] }
+function addGame(name = '') {
+  openDlg(`<h3>Add a game</h3>
+   <label for="a-name">Game name</label><input id="a-name" required value="${esc(name)}">
+   <label for="a-url">YouTube link (one song, or a full soundtrack)</label><input id="a-url" placeholder="https://www.youtube.com/watch?v=…" required>
+   <label for="a-list">Timestamps, optional (one per line, like “1:23 Title Theme”)</label><textarea id="a-list" placeholder="0:00 Title Theme&#10;2:14 Overworld"></textarea>
+   <div class="row"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn go" value="ok">Add game</button></div>`, (val, e) => {
+    const n = $('#a-name').value.trim(), v = ytId($('#a-url').value.trim());
+    if (!n || !v) { e.preventDefault(); alertIn('#a-url', 'That doesn’t look like a YouTube link.'); return }
+    const list = parseTracklist($('#a-list').value);
+    const tracks = list.length ? list.map(r => ({ title: r.title, v, s: r.s, e: r.e })) : [{ title: n, v }];
+    custom.push({ id: 'c:' + Date.now(), name: n, tracks }); save('tp-custom', custom);
+    buildDerived(); render();
+  });
+}
+function alertIn(sel, msg) { const el = $(sel); el.setCustomValidity(msg); el.reportValidity(); el.oninput = () => el.setCustomValidity('') }
+$('#add-btn').onclick = () => addGame();
+async function findAlbum(g) {
+  openDlg(`<h3>Find an album for ${esc(g.name)}</h3><p class="muted" id="fa-msg">Searching Apple Music…</p><div id="fa-list"></div><div class="row"><button class="btn" value="cancel">Cancel</button></div>`, () => { });
+  try {
+    const d = await jsonp('https://itunes.apple.com/search?country=us&entity=album&limit=8&term=' + encodeURIComponent(g.name.replace(/\(.*?\)/g, '') + ' soundtrack'));
+    const res = d.results || [];
+    $('#fa-msg').textContent = res.length ? 'Pick the right album:' : 'No albums found. You can add a YouTube soundtrack instead.';
+    $('#fa-list').innerHTML = res.map(r => `<button class="choice" type="button" data-a="${r.collectionId}"><img src="${esc(r.artworkUrl100 || '')}" alt=""><span><b>${esc(r.collectionName)}</b><br><span class="muted">${esc(r.artistName)} · ${r.trackCount} tracks</span></span></button>`).join('');
+    $('#fa-list').onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; albChoice[g.id] = [+b.dataset.a]; save('tp-alb-choice', albChoice); dlg.close(); loadGame(g) };
+  } catch { $('#fa-msg').textContent = 'Couldn’t reach Apple Music. Try again in a moment.' }
+}
+
+// ---------- series checklist ----------
+function renderSeries() {
+  $('#sjump').innerHTML = SERIES.map(s => `<a href="#series" data-j="${s.id}">${esc(s.name)}</a>`).join('');
+  $('#sboxes').innerHTML = SERIES.map(s => s.sections.map(([title, items], i) => `<div class="sbox" id="sb-${s.id}-${i}"><h3>${esc(title)}</h3><div class="sgrid">${items.map(it => { const [n, k] = it.split('|'), key = s.id + '|' + n; return `<label><input type="checkbox" data-k="${esc(key)}" ${picked.has(key) ? 'checked' : ''}>${esc(n)}${k ? '<span class="has">♪ soundtrack</span>' : ''}</label>` }).join('')}</div></div>`).join('')).join('');
+  $('#s-count').textContent = picked.size + ' selected';
+}
+$('#sjump').onclick = e => { const a = e.target.closest('[data-j]'); if (a) { e.preventDefault(); $('#sb-' + a.dataset.j + '-0').scrollIntoView({ behavior: 'smooth' }) } };
+$('#sboxes').onchange = e => { const k = e.target.dataset.k; if (!k) return; e.target.checked ? picked.add(k) : picked.delete(k); save('tp-series', [...picked]); $('#s-count').textContent = picked.size + ' selected'; buildDerived(); renderList() };
+
+// ---------- swipe ----------
+let scope = load('tp-scope', 'all'), queue = [], cur = null, order = {}, unlocked = false;
+const rnd = k => order[k] ?? (order[k] = Math.random());
+function renderScope() {
+  const opts = games.filter(g => !hidden.has(g.id)).map(g => [g, stats(g)]).filter(([, s]) => s.left).sort((a, b) => a[0].name.localeCompare(b[0].name));
+  if (scope !== 'all' && !opts.some(([g]) => g.id === scope)) scope = 'all';
+  $('#scope').innerHTML = `<option value="all">All games, shuffled</option>` + opts.map(([g, s]) => `<option value="${esc(g.id)}" ${g.id === scope ? 'selected' : ''}>${esc(g.name)} · ${s.left} left</option>`).join('');
+}
+$('#scope').onchange = () => { scope = $('#scope').value; save('tp-scope', scope); buildQueue(); show(false) };
+function buildQueue() {
+  const gs = scope === 'all' ? games.filter(g => !hidden.has(g.id)) : [byId[scope]].filter(Boolean);
+  queue = gs.flatMap(tracksOf).filter(t => !votes[t.key]);
+  if (scope === 'all') queue.sort((a, b) => rnd(a.key) - rnd(b.key));
+}
+function art(t) { return t.src === 'yt' ? `https://i.ytimg.com/vi/${t.v}/hqdefault.jpg` : t.src === 'am' ? t.art : thumb(t.game) }
+function link(t) { return t.src === 'yt' ? `https://www.youtube.com/watch?v=${t.v}${t.s ? '&t=' + t.s + 's' : ''}` : t.src === 'am' ? t.u : `https://bandcamp.com/EmbeddedPlayer/track=${t.b}/size=large/tracklist=false/` }
+function srcName(t) { return { yt: 'YouTube', am: 'Apple Music preview', bc: 'Bandcamp' }[t.src] }
+function show(gesture) {
+  cur = queue[0] || null;
+  const nxt = queue[1];
+  $('#card').classList.toggle('hide', !cur); $('#empty').classList.toggle('hide', !!cur);
+  $('#card-back').classList.toggle('hide', !nxt);
+  if (nxt) { $('#card-back img').src = art(nxt); $('#card-back .ttl').textContent = nxt.title; $('#card-back .sub').textContent = nxt.game }
+  if (!cur) {
+    stopAll();
+    $('#empty').innerHTML = scope === 'all' ? 'You’ve rated every loaded track.<br><a href="#games">Back to your games</a>' : 'That’s every track for this game.<br><button class="link" id="to-all">Swipe all games</button>';
+    const ta = $('#to-all'); if (ta) ta.onclick = () => { scope = 'all'; save('tp-scope', scope); renderScope(); buildQueue(); show(true) };
+    $('#prog').textContent = ''; return;
+  }
+  $('#c-title').textContent = cur.title;
+  $('#c-game').textContent = cur.game + (cur.artist ? ' · ' + cur.artist : '');
+  const len = cur.e != null && cur.s != null ? fmt(cur.e - cur.s) : '';
+  $('#c-tags').innerHTML = `<span class="tag">${srcName(cur)}</span>${len ? `<span class="tag">${len}</span>` : ''}`;
+  $('#prog').textContent = queue.length + ' left' + (scope === 'all' ? ' across your games' : ' in ' + cur.game);
+  play(cur, gesture);
+}
+
+// players
+let yt = null, ytReady = false, ytWant = null;
+window.onYouTubeIframeAPIReady = () => {
+  yt = new YT.Player('yt', { width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, modestbranding: 1 }, events: { onReady: () => { ytReady = true; if (ytWant) ytGo(ytWant.t, ytWant.g) }, onStateChange: e => { if (e.data === 1) { unlocked = true; $('#tapplay').classList.add('hide') } } } });
+};
+function ensureYT() { if (window.YT || document.getElementById('yt-api')) return; const s = document.createElement('script'); s.id = 'yt-api'; s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s) }
+function ytGo(t, gesture) {
+  if (!ytReady) { ytWant = { t, g: gesture }; return }
+  const o = { videoId: t.v, startSeconds: t.s || 0 }; if (t.e) o.endSeconds = t.e;
+  if (gesture || unlocked) yt.loadVideoById(o); else yt.cueVideoById(o);
+}
+function stopAll() {
+  try { yt && ytReady && yt.pauseVideo() } catch { }
+  const a = $('#aud'); a.pause();
+  $('#bcbox').innerHTML = '';
+}
+function play(t, gesture) {
+  const a = $('#aud');
+  $('#tapplay').classList.add('hide');
+  $('#art').src = art(t);
+  $('#ytbox').classList.toggle('hide', t.src !== 'yt'); $('#bcbox').classList.toggle('hide', t.src !== 'bc');
+  if (t.src !== 'yt') { try { yt && ytReady && yt.pauseVideo() } catch { } }
+  if (t.src !== 'am') a.pause();
+  if (t.src !== 'bc') $('#bcbox').innerHTML = '';
+  if (t.src === 'yt') { ensureYT(); ytGo(t, gesture) }
+  if (t.src === 'bc') $('#bcbox').innerHTML = `<iframe title="Bandcamp player" src="https://bandcamp.com/EmbeddedPlayer/track=${encodeURIComponent(t.b)}/size=large/bgcol=1a1c26/linkcol=5fe0b0/tracklist=false/artwork=small/transparent=true/" allow="autoplay"></iframe>`;
+  if (t.src === 'am') {
+    if (!t.p) { a.removeAttribute('src'); return }
+    a.src = t.p; a.loop = false;
+    if (gesture || unlocked) a.play().then(() => unlocked = true).catch(() => $('#tapplay').classList.remove('hide'));
+    else $('#tapplay').classList.remove('hide');
+  }
+}
+$('#tapplay').onclick = () => { unlocked = true; $('#tapplay').classList.add('hide'); if (cur && cur.src === 'am') $('#aud').play().catch(() => { }) };
+
+function rate(r) {
+  if (!cur) return;
+  const t = cur;
+  votes[t.key] = { r, t: t.title, a: t.artist || '', g: t.game, gid: t.gid, src: t.src, v: t.v, s: t.s, e: t.e, b: t.b, p: t.p, u: t.u, at: Date.now() };
+  save('tp-votes', votes); history.push(t);
+  fly(r);
+  queue.shift(); unlocked = true; show(true); renderCount();
+}
+function fly(r) {
+  const card = $('#card'), ghost = card.cloneNode(true);
+  ghost.removeAttribute('id'); ghost.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+  ghost.querySelectorAll('#ytbox,#bcbox,iframe,.tapplay').forEach(el => el.remove());
+  const m = ghost.querySelector('.media'); if (m && !m.querySelector('img').getAttribute('src')) m.style.background = '#0b0c11';
+  ghost.style.transform = card.style.transform; ghost.querySelector('.stamp.' + r).style.opacity = 1;
+  card.style.transform = ''; card.querySelectorAll('.stamp').forEach(s => s.style.opacity = 0);
+  $('#deck').appendChild(ghost);
+  const to = r === 'like' ? 'translate(140%,20px) rotate(18deg)' : r === 'skip' ? 'translate(-140%,20px) rotate(-18deg)' : 'translate(0,-130%)';
+  requestAnimationFrame(() => { ghost.style.transition = 'transform .32s ease-in, opacity .32s'; ghost.style.transform = to; ghost.style.opacity = 0 });
+  setTimeout(() => ghost.remove(), 360);
+}
+function undo() {
+  const t = history.pop(); if (!t) return;
+  delete votes[t.key]; save('tp-votes', votes);
+  queue.unshift(t); show(true); renderCount();
+}
+$('#b-like').onclick = () => rate('like'); $('#b-skip').onclick = () => rate('skip'); $('#b-love').onclick = () => rate('love'); $('#undo').onclick = undo;
+$('#b-open').onclick = () => { if (cur) window.open(link(cur), '_blank', 'noopener') };
+addEventListener('keydown', e => {
+  if (view !== 'swipe' || e.target.closest('input,select,textarea') || dlg.open) return;
+  if (e.key === 'ArrowRight') rate('like'); else if (e.key === 'ArrowLeft') rate('skip'); else if (e.key === 'ArrowUp') { e.preventDefault(); rate('love') } else if (e.key === 'z' || e.key === 'Z') undo();
+});
+// drag gestures (on the text area, so the players stay tappable)
+{
+  const card = $('#card'); let sx = 0, sy = 0, dx = 0, dy = 0, drag = false;
+  card.addEventListener('pointerdown', e => { if (e.target.closest('.media')) return; drag = true; sx = e.clientX; sy = e.clientY; dx = dy = 0; card.setPointerCapture(e.pointerId); card.style.transition = 'none' });
+  card.addEventListener('pointermove', e => {
+    if (!drag) return; dx = e.clientX - sx; dy = e.clientY - sy;
+    card.style.transform = `translate(${dx}px,${dy}px) rotate(${dx / 18}deg)`;
+    card.querySelector('.stamp.like').style.opacity = Math.max(0, Math.min(1, dx / 100));
+    card.querySelector('.stamp.skip').style.opacity = Math.max(0, Math.min(1, -dx / 100));
+    card.querySelector('.stamp.love').style.opacity = Math.abs(dx) < 60 ? Math.max(0, Math.min(1, -dy / 100)) : 0;
+  });
+  const end = () => {
+    if (!drag) return; drag = false; card.style.transition = 'transform .2s';
+    if (dx > 100) rate('like'); else if (dx < -100) rate('skip'); else if (dy < -100 && Math.abs(dx) < 60) rate('love');
+    else { card.style.transform = ''; card.querySelectorAll('.stamp').forEach(s => s.style.opacity = 0) }
+  };
+  card.addEventListener('pointerup', end); card.addEventListener('pointercancel', end);
+}
+
+// ---------- playlist ----------
+let plFilter = 'all';
+$('#pl-tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; plFilter = b.dataset.f; [...$('#pl-tabs').children].forEach(x => x.classList.toggle('on', x === b)); renderPlaylist() };
+function picks() { return Object.entries(votes).filter(([, v]) => v.r !== 'skip' && (plFilter === 'all' || v.r === plFilter)) }
+function vlink(v) { return v.src === 'yt' ? `https://www.youtube.com/watch?v=${v.v}${v.s ? '&t=' + v.s + 's' : ''}` : v.src === 'am' ? v.u : `https://bandcamp.com/EmbeddedPlayer/track=${v.b}/size=large/tracklist=false/` }
+function renderPlaylist() {
+  const all = Object.values(votes).filter(v => v.r !== 'skip');
+  const loved = all.filter(v => v.r === 'love').length;
+  $('#pl-sum').textContent = all.length ? `${all.length} tracks · ${loved} loved · ${all.length - loved} liked` : 'Nothing here yet. Swipe right or up on tracks you like.';
+  const groups = {};
+  for (const [k, v] of picks()) (groups[v.g] = groups[v.g] || []).push([k, v]);
+  $('#pl-list').innerHTML = Object.keys(groups).sort().map(g => `<div class="pgroup"><h3>${esc(g)}</h3>${groups[g].sort((a, b) => (b[1].r === 'love') - (a[1].r === 'love')).map(([k, v]) => `<div class="ptrack"><span class="${v.r === 'love' ? 'star' : 'muted'}">${v.r === 'love' ? '★' : '♥'}</span><span class="t">${esc(v.t)}${v.a ? ' <span class="muted">· ' + esc(v.a) + '</span>' : ''}</span>${vlink(v) ? `<a href="${esc(vlink(v))}" target="_blank" rel="noopener">Open</a>` : ''}<button class="x" data-k="${esc(k)}" aria-label="Remove ${esc(v.t)}">×</button></div>`).join('')}</div>`).join('');
+}
+$('#pl-list').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; delete votes[b.dataset.k]; save('tp-votes', votes); renderPlaylist(); renderCount() };
+$('#pl-copy').onclick = async () => {
+  const txt = picks().map(([, v]) => `${v.r === 'love' ? '★' : '♥'} ${v.g} — ${v.t}${vlink(v) ? ' (' + vlink(v) + ')' : ''}`).sort().join('\n');
+  try { await navigator.clipboard.writeText(txt); $('#pl-copy').textContent = 'Copied' } catch { $('#pl-copy').textContent = 'Copy failed' }
+  setTimeout(() => $('#pl-copy').textContent = 'Copy as text', 1500);
+};
+
+// ---------- routing ----------
+let view = 'games';
+function route() {
+  const h = location.hash.slice(1); view = ['swipe', 'playlist', 'series'].includes(h) ? h : 'games';
+  for (const v of ['games', 'swipe', 'playlist', 'series']) $('#v-' + v).classList.toggle('hide', v !== view);
+  for (const v of ['games', 'swipe', 'playlist']) $('#nav-' + v).classList.toggle('on', v === view);
+  if (view !== 'swipe') stopAll();
+  if (view === 'swipe') { renderScope(); buildQueue(); show(false) }
+  if (view === 'playlist') renderPlaylist();
+  if (view === 'series') renderSeries();
+  if (view === 'games') renderList();
+  scrollTo(0, 0);
+}
+addEventListener('hashchange', route);
+drawSky();
+boot().catch(() => status('Couldn’t load the library files. Refresh to try again.'));
+}

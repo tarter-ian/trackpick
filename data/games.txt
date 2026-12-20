@@ -1,0 +1,162 @@
+105|Hearthstone|0|0|1825331294 16 5 124 4 6 5 2 6 136 140 9 5 7 4 95 4 2 5 6 5 3 311 10 3 2 218 5 5 87 7 2 6 11 7 3 12 2 2 4 10 3 10 6 5 6 5 1 13 7 -14923383 219 24 65 3 5 231 24 2 3 32 8 4 7 5 368 2 11 5 222 9 8 4 216 6 4 4 7 6 366 10 14 192 6 8 277 4 10 7 378 4 4 164 22 3 219 9 112 18 159 9 11 5 339 10 91
+0|999: Nine Hours, Nine Persons, Nine Doors|0|0|
+1|A Hat in Time|0|0|1299393889 2 3 216 4 1 5 243 2 11 2 276 1 2 3 64 2 5 3 2 6 3 285 3 3 1 3 2 5 1 153 1 1 6 4 1 3 3 5 1 1 608 1 3 5 1 1 4 3 4 238 1 2 129 1 1 7 1 4 1 6 1 1 243 81 1 5 333 2 2 4 1 1 5 4 7 281 5
+2|A Little to the Left|0|0|1683777571 2 2 3 2 1 1 1
+3|A Short Hike|0|0|1473635431 3 1 1 1 1 1 1 1 1 1 1
+4|Phoenix Wright: Ace Attorney|136057780|0|
+5|AI: The Somnium Files|0|0|1487910810 1 1 3 397 1 1 2 1 2 2 1 2 1 1 2 2 2 95 1 1 4 1 1 1 1 1 1 3 1 1 1 1 1 1 72 1 1 1 1 2 1 1 1 1 4 3 5 3 123 1 1 1 1 1 1 2 3 3 1 1 2 3 3 1 1 1
+6|Baba Is You|0|0|
+7|Blue Prince|0|0|1808668068 130 21 160 10 10 125 10 9 4 252 8 9 186 12 9 158 7 2 8 6 4 362 3 9 5 9 346 71 2 167 15
+8|Cave Story|0|0|
+9|Celeste|0|0|1544899659 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+10|DELTARUNE|1443475587|0|6813268823 1 1 1 1 1 1 1 1 2 1 1 1 1 1 241 1 1 1 1 1 1 1 1 1 2 1 1 1 1 1 1 1 1 1 1 1 1 1 1 2 1 1 1 1 1 1
+11|Disco Elysium|0|0|1659525967 1 7 273 2 7 5 3 3 1 5 1 242 1 1 4 1 3 11 1 3 1 425 3 3 4 1 4
+12|Dispatch|0|0|1858896503 1 1 1 1 1 331 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+13|Donkey Kong Country: Tropical Freeze|0|0|
+14|Firewatch|1441121236|0|1441121251 7 185 8 7 4 5 158 1 7 3 3 3 6 278 3 3 11 220
+15|Ghost Trick|0|0|1703180148 1 2 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 31 1 1 1 1 1 1 1 1 1 1
+16|Hades|0|0|1531339049 252 16 6 216 5 18 289 12 186 24 186 21 5 197 10 171 8 3 219 2 8 1 314 100 3 258 6 18 244
+17|Hades II|0|0|1852248641 1 365 1 1 14 2 292 1 3 1 14 3 152 1 5 1 3 2 1 10 247 3 5 4 1 1 1 3 197 3 1 8 1 3 3 190 1 6 4 3 2 7 153 1 1 1 1 1 3 4 325
+18|Hi-Fi RUSH|0|0|1852459984 2 1 1 1 2 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 61 1 1 2 1 2 1 1 1 1 1 1 1 1 1 1 1 1 1 1 2 1 1 1 1 1 1 2 1 1 1 1 1 1 1 1 1 1 1 1 1 2 1 1
+19|Into the Breach|0|0|1356701655 3 3 320 5 4 7 259 16 3 3 409 6 4 891 6 138 4 299 166 9 4 1 1 1 8
+20|Later Alligator|0|0|1480867727 1 1 1 1 1 1 1 1 31 1 1 1 1 1 1 1 1 1 1
+21|LOK Digital|0|0|1782581813 1 1 2 1 3 1 4 1 1 1 5 4 122 1 2 1
+22|Metaphor: ReFantazio|0|0|1787653008 91 14 1 1 3 165 5 3 5 4 133 8 3 112 2 3 10 1 1 2 1 1 1 91 1 1 1 1 1 1 3 1 1 1 1 1 1 1 1 1 3 1 1 6 181 1 2 2 1 1 2 1 1 1 1 1 3 1 1 3 1 1 3 214 4 7 3 5 2 3 3 122 2 2 2 4 1 1 3 1 1 1 5 1 1 3 155 3 1 1 3 7 3 8 273 17 4 2 37 3 1 3 3 3 6 311 13 7 3 254 114 11 198 11 10 127 6 16 344 85 3 7 3 3 12 441 199 102 24 5
+23|Nubby's Number Factory|0|0|
+24|of the Devil|0|0|
+25|OMORI|0|0|1583187791 3 5 386 17 166 6 257 6 14 158 150 26 112 142 12 172 10 224 9 9 217 11 11 158 17 6 292 43 7 7 10 198 9 247 4 7 5 149 3 3 397 3 7 2 6 10 392 13 13 164 5 4 6 4 302 1 4 11 9 581 7 4 379 4 8 427 248 15 -9592 366 7 12 280 4 8 14 336 8 5 2 316 213 16 222 5 8 7 485 3 3 5 11 289 10 229 11 193 17 192 5 5 389 169 12 15 251 11 160 149 28 115 147 173 15 224 14 215 8 16 -1510413 3 1 2 1 182 1 1 5 1 1 18 127 1 3 1 1 7 1 3 1 5 302 5 3 14 3 2 126 4 10 8 225 3 2 2 7 248 12 5 7 226 15 1 93 23 1 4 153 5 1 5 4 148 11 2 251 3 7
+26|OneShot|0|0|6822319897 1 1 1 1 2 1 1 1 1 1 1 151 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+27|Papers, Please|0|0|1697267970 7 1
+28|Persona 3|1546593202|0|
+29|Portal|0|0|
+30|Portal 2|0|0|1891392614 1 3 2 2 5 1 1 278 2 7 3 1 1 251 2 1 2 12 2 5 77 1 1 3 1 1 441 1 2 1 1 13 244 3 2 146 14 5 7 91 1 4 20 3 274 3 2 2 13 3 1 1 2 241 67 1 1 4 3 3 354 1 2 2 3 162 1 1 1 1 295 4 3 2 9 4 156 2
+31|Rayman Legends|0|0|690242155 1 8 127 1 2 2 7 1 1 189 9 101 61 1 2 32 4 2 2 83 2 2 4 8 1 53 7 41 12 90 6 3 3 46 8 3 4 85 2 11 2 4 67 3 366 2
+32|Scribblenauts Unlimited|0|0|
+33|Slay the Spire|0|0|1445500245 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+34|SUPERHOT VR|0|0|
+35|Super Mario Galaxy|0|0|
+36|Super Mario Maker (Wii U)|0|0|
+37|Super Paper Mario (Wii)|0|0|
+38|Tabletop Simulator|0|0|
+39|The Forgotten City|0|0|1114904630 1 1 1 1 1 1 1 1 1
+40|The Séance of Blake Manor|0|0|1861437915 1 1 2 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+41|The Stanley Parable|0|0|
+42|To the Moon|0|0|1534979455 1 1 1 1 1 1 1 1 1 1 181 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+43|Tyrion Cuthbert: Attorney of the Arcane|0|0|1694059895 1 1 1 1 1 1 1 1 1 1 211 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+44|Undertale|1528217465|0|
+45|Wandersong|0|0|1741020563 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 181 2 1 2 1 1 2 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 12030 361 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 2 1 1 1 1 1 1 1 1 1 1 1 31 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+46|The Legend of Zelda: Breath of the Wild|0|0|
+47|The Legend of Zelda: Tears of the Kingdom|0|0|
+48|Animal Crossing: New Horizons|0|0|
+49|Balatro|0|0|1793481101 1 1 1 1
+50|Baldur's Gate 3|0|0|1705382523 3 1 2 1 5 421 2 1 4 1 2 1 2 2 4 2 2 6 274 5 2 5 3 1 3 4 304 4 6 3 6 1 3 2 2 252 49 169 3 3 70 6
+51|Black Jacket|1674176487|0|
+52|Bugsnax|1581023048|0|
+53|Chants of Sennaar|1745067785|0|
+54|CloverPit|1842729435|0|
+55|CrossCode|6813258318|0|
+56|Dice A Million|1884202594|0|
+57|Dicey Dungeons|0|0|
+58|Echo Weaver|0|0|
+59|FEZ|1765770688|0|
+60|Gorogoa|1334571185|0|
+61|Hypnospace Outlaw|1455408415|0|
+62|Inscryption|1660502329|0|
+63|LISA: The Painful|1698381946|0|
+64|Mina the Hollower|6775658953|0|
+65|Monster Train 2|1814536406|0|
+66|Ori and the Blind Forest|971519718|0|
+67|Outer Wilds|1467259296|0|
+68|Paranormasight: The Seven Mysteries of Honjo|1675203662|0|
+69|Psychonauts 2|1730810869|0|
+70|ROUNDS|1559305745|0|
+71|Sonic Mania|1333856904|0|
+72|Spiritfarer|1527431360|0|
+73|Spelunky|787401656|0|
+74|Spore|0|0|
+75|Superliminal|1534544849|0|
+76|Tactical Breach Wizards|0|0|
+77|to a T|1821145003|0|
+78|Wildfrost|1732697512|0|
+79|Wingspan|1585055039|0|
+80|Yooka-Laylee and the Impossible Lair|6813306717|0|
+81|Animal Well|0|0|
+82|Buckshot Roulette|1761685117|0|
+83|Civilization V|1855638327|0|
+84|Coffee Talk|1738453160|0|
+85|Drop Duchy|1815801040|0|
+86|Mosa Lina|0|0|
+87|Murders on the Yangtze River|0|0|
+88|Okami HD|584589830|0|
+89|Oxenfree|1793436790|0|
+90|The Royal Writ|0|0|
+91|Turnip Boy|0|0|
+92|Untitled Goose Game|1858300347|0|
+93|1000xRESIST|6784323716|0|
+94|BALL x PIT|1839128069|0|
+95|Bug Fables|1626645085|0|
+96|Chicory: A Colorful Tale|1571468951|0|
+97|Cultist Simulator|1446520651|0|
+98|Denshattack!|6789244817|0|
+99|Hollow Knight|1263341718|0|
+100|No Man's Sky|1745068019|0|
+101|Return of the Obra Dinn|1553604026|0|
+102|Stardew Valley|1158129204|0|
+103|The Hex|0|0|
+104|TUNIC|1716150107|0|
+106|Phoenix Wright: Ace Attorney – Justice for All|135977498|0|
+107|Phoenix Wright: Ace Attorney – Trials and Tribulations|136823837|0|
+108|Apollo Justice: Ace Attorney|771630715|0|
+109|Phoenix Wright: Ace Attorney – Dual Destinies|703294828|0|
+110|Phoenix Wright: Ace Attorney – Spirit of Justice|0|0|
+111|Ace Attorney Investigations: Miles Edgeworth|0|0|
+112|Ace Attorney Investigations 2: Prosecutor’s Gambit|0|0|
+113|The Great Ace Attorney: Adventures|0|0|
+114|The Great Ace Attorney 2: Resolve|0|0|
+115|Persona 4 Golden|1546590618|0|
+116|Persona 5 Royal|1226945984|0|
+117|Persona 5 Strikers|1608887563|0|
+118|Persona 5 Tactica|1713694803|0|
+119|Super Mario Galaxy 2|0|0|
+120|Super Mario 3D Land|0|0|
+121|Super Mario 3D World|0|0|
+122|Super Mario Odyssey|0|0|
+123|Paper Mario: The Origami King|0|0|
+124|Paper Mario: The Thousand-Year Door (Switch)|0|0|
+125|Super Mario Maker 2|0|0|
+200|Minecraft|1867885113|0|
+201|There Is No Game (original browser game)|0|1|
+202|Mario Kart Wii|0|1|
+203|Mario Kart 8 (Wii U)|0|1|
+204|Super Smash Bros. Brawl|0|1|
+205|Super Smash Bros. Ultimate|0|1|
+206|Mario Party series|0|0|
+207|Kirby’s Epic Yarn|0|1|
+208|Pokémon series|0|0|
+209|Pokémon Mystery Dungeon|0|0|
+210|Wii Sports|0|1|
+211|Wii Play|0|1|
+212|Night in the Woods|1465490842|0|
+213|Limbo|1109391252|0|
+214|Keep Talking and Nobody Explodes|0|1|
+215|Terraria|478172081|0|
+216|Vampire Survivors|1755203448|0|
+217|Shovel Knight|0|1|
+218|Among Us|0|1|
+219|Rocket League|1437468213|1|
+220|Overcooked|0|1|
+221|Ultimate Chicken Horse|1175097476|0|
+222|Town of Salem|0|1|
+223|Club Penguin|0|1|
+224|Plants vs. Zombies|1489505171|0|
+225|Geometry Dash|0|1|
+226|Angry Birds|1530256320|0|
+227|Cut the Rope|0|1|
+228|Clash Royale|0|1|
+229|Run|0|1|
+230|Run 2|0|1|
+231|Fireboy and Watergirl|0|0|
+232|Papa’s games|0|0|
+233|Wii Shop Channel|0|1|
+234|Mii Channel|0|1|
+235|Wii Menu|0|1|
