@@ -140,7 +140,7 @@ nav a.on{background:#243a35;color:var(--mint)}
 </style>
 <section id="v-swipe" class="hide">
  <div class="swipe">
-  <div class="scope"><select id="scope" aria-label="Which games to swipe"></select></div>
+  <div class="scope"><select id="scope" aria-label="Which games to swipe"></select><select id="minlen" aria-label="Shortest track to include" style="flex:none;width:auto"><option value="0">Any length</option><option value="15">15s+</option><option value="30">30s+</option><option value="45">45s+</option><option value="60">1 min+</option></select></div>
   <div class="deck" id="deck">
    <div class="card back hide" id="card-back"><div class="media"><img alt=""></div><div class="meta"><div class="ttl"></div><div class="sub"></div></div></div>
    <div class="card" id="card">
@@ -224,6 +224,6 @@ dialog .row{margin-top:16px;justify-content:flex-end}
 </style>
 <dialog id="dlg"><form method="dialog" id="dlg-form"></form></dialog>
 
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

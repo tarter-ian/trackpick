@@ -40,6 +40,7 @@ let albCache = load('tp-alb-v1', {});       // albumId -> [trackIds]
 let albChoice = load('tp-alb-choice', {});  // gameId -> [albumIds] picked by hand
 let games = [], byId = {}, seriesTracks = {};
 let history = [];
+let minLen = load('tp-minlen', 30);          // seconds; tracks known to be shorter are left out
 
 // ---------- parse data files ----------
 function parseBlocks(txt) {
@@ -97,13 +98,13 @@ function buildDerived() {
 function gameAlbums(g) { return albChoice[g.id] || g.albums }
 function tracksOf(g) {
   const out = [], seen = new Set();
-  const push = t => { if (!seen.has(t.key)) { seen.add(t.key); out.push(t) } };
+  const push = t => { if (seen.has(t.key)) return; seen.add(t.key); if (t.dur != null && t.dur < minLen && !votes[t.key]) return; out.push(t) };
   for (const t of g.emb) {
     if (t.b) push({ key: 'b:' + t.b, src: 'bc', b: t.b, title: t.title, gid: g.id, game: g.name });
-    else push({ key: 'y:' + t.v + ':' + (t.s || 0), src: 'yt', v: t.v, s: t.s, e: t.e, title: t.title, gid: g.id, game: g.name });
+    else push({ key: 'y:' + t.v + ':' + (t.s || 0), src: 'yt', v: t.v, s: t.s, e: t.e, dur: t.e != null ? t.e - (t.s || 0) : null, title: t.title, gid: g.id, game: g.name });
   }
   const ids = [...g.amIds]; for (const a of gameAlbums(g)) if (albCache[a]) ids.push(...albCache[a]);
-  for (const id of ids) { const c = amCache[id]; if (c) push({ key: 'a:' + id, src: 'am', id, title: c[0], artist: c[1], p: c[2], art: c[3], u: c[4], gid: g.id, game: g.name }) }
+  for (const id of ids) { const c = amCache[id]; if (c) push({ key: 'a:' + id, src: 'am', id, title: c[0], artist: c[1], p: c[2], art: c[3], u: c[4], dur: c[6] ?? null, gid: g.id, game: g.name }) }
   return out;
 }
 function needsLoad(g) { return g.amIds.some(id => !(id in amCache)) || gameAlbums(g).some(a => !albCache[a] || (!albCache[a].length && !g.triedFix)) }
@@ -123,7 +124,7 @@ function jsonp(url) {
   });
 }
 const IT = 'https://itunes.apple.com/lookup?country=us';
-function keepTrack(r) { amCache[r.trackId] = [r.trackName, r.artistName, r.previewUrl || '', (r.artworkUrl100 || '').replace('100x100', '600x600'), r.trackViewUrl || '', r.collectionId] }
+function keepTrack(r) { amCache[r.trackId] = [r.trackName, r.artistName, r.previewUrl || '', (r.artworkUrl100 || '').replace('100x100', '600x600'), r.trackViewUrl || '', r.collectionId, r.trackTimeMillis ? Math.round(r.trackTimeMillis / 1000) : null] }
 async function lookupIds(ids) {
   for (let i = 0; i < ids.length; i += 150) {
     const part = ids.slice(i, i + 150);
@@ -151,6 +152,14 @@ async function resolveAppleIds() {
     await loadAllAlbums();
   } catch { status('Apple Music didn’t answer. Apple tracks will load next time.') }
 }
+async function addLengths() {
+  const old = Object.keys(amCache).filter(id => Array.isArray(amCache[id]) && amCache[id].length < 7);
+  for (let i = 0; i < old.length; i += 150) {
+    if (!navigator.onLine) return;
+    try { const d = await jsonp(IT + '&id=' + old.slice(i, i + 150).join(',')); for (const r of d.results || []) if (r.wrapperType === 'track') keepTrack(r); save('tp-am-v1', amCache) } catch { return }
+  }
+  if (old.length) render();
+}
 async function loadAllAlbums() {
   const list = games.filter(g => needsLoad(g));
   let i = 0;
@@ -160,6 +169,7 @@ async function loadAllAlbums() {
     await loadGame(g, true);
   }
   status('');
+  addLengths();
 }
 // Apple sometimes retires an album ID. Find the album again by name.
 const norm = s => s.toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -361,6 +371,8 @@ function renderScope() {
   if (scope !== 'all' && !(scope === 'liked' && liked) && !opts.some(([g]) => g.id === scope)) scope = 'all';
   $('#scope').innerHTML = `<option value="all">All games, shuffled</option>` + (liked ? `<option value="liked" ${scope === 'liked' ? 'selected' : ''}>♥ Liked songs: pick your loves</option>` : '') + opts.map(([g, s]) => `<option value="${esc(g.id)}" ${g.id === scope ? 'selected' : ''}>${esc(g.name)} · ${s.left} left</option>`).join('');
 }
+$('#minlen').value = String(minLen);
+$('#minlen').onchange = () => { minLen = +$('#minlen').value; save('tp-minlen', minLen); renderScope(); buildQueue(); show(true); renderList() };
 $('#scope').onchange = () => { scope = $('#scope').value; save('tp-scope', scope); buildQueue(); show(false) };
 // Turn a saved vote back into a playable track.
 function fromVote(k, v) {
@@ -392,7 +404,7 @@ function show(gesture) {
   $('#c-title').textContent = cur.title;
   $('#c-game').textContent = cur.game + (cur.artist ? ' · ' + cur.artist : '');
   $('#c-hide').classList.toggle('hide', scope === 'liked');
-  const len = cur.e != null && cur.s != null ? fmt(cur.e - cur.s) : '';
+  const len = cur.dur != null ? fmt(cur.dur) : '';
   $('#c-tags').innerHTML = `<span class="tag">${srcName(cur)}</span>${len ? `<span class="tag">${len}</span>` : ''}`;
   $('#prog').textContent = scope === 'liked' ? queue.length + (queue.length === 1 ? ' liked song' : ' liked songs') + ' left · ↑ love · → keep liked · ← remove' : queue.length + ' left' + (scope === 'all' ? ' across your games' : ' in ' + cur.game);
   play(cur, gesture);
