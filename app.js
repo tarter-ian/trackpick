@@ -40,7 +40,7 @@ let amCache = load('tp-am-v1', {});         // trackId -> [title, artist, previe
 let albCache = load('tp-alb-v1', {});       // albumId -> [trackIds]
 let albChoice = load('tp-alb-choice', {});  // gameId -> [albumIds] picked by hand
 let games = [], byId = {}, seriesTracks = {};
-let history = [], votesDirty = false;
+let history = [], votesDirty = false, fySince = 0;
 let minLen = load('tp-minlen', 30);          // seconds; tracks known to be shorter are left out
 
 // ---------- parse data files ----------
@@ -421,8 +421,8 @@ const rnd = k => order[k] ?? (order[k] = Math.random());
 function renderScope() {
   const opts = games.filter(g => !hidden.has(g.id)).map(g => [g, stats(g)]).filter(([, s]) => s.left).sort((a, b) => a[0].name.localeCompare(b[0].name));
   const liked = Object.values(votes).filter(v => v.r === 'like').length;
-  if (scope !== 'all' && !(scope === 'liked' && liked) && !opts.some(([g]) => g.id === scope)) scope = 'all';
-  $('#scope').innerHTML = `<option value="all">All games, shuffled</option>` + (liked ? `<option value="liked" ${scope === 'liked' ? 'selected' : ''}>♥ Liked songs: pick your loves</option>` : '') + opts.map(([g, s]) => `<option value="${esc(g.id)}" ${g.id === scope ? 'selected' : ''}>${esc(g.name)} · ${s.left} left</option>`).join('');
+  if (scope !== 'all' && scope !== 'foryou' && !(scope === 'liked' && liked) && !opts.some(([g]) => g.id === scope)) scope = 'all';
+  $('#scope').innerHTML = `<option value="all">All games, shuffled</option><option value="foryou" ${scope === 'foryou' ? 'selected' : ''}>✨ For you, based on your likes</option>` + (liked ? `<option value="liked" ${scope === 'liked' ? 'selected' : ''}>♥ Liked songs: pick your loves</option>` : '') + opts.map(([g, s]) => `<option value="${esc(g.id)}" ${g.id === scope ? 'selected' : ''}>${esc(g.name)} · ${s.left} left</option>`).join('');
 }
 $('#minlen').value = String(minLen);
 $('#hidealt').checked = hideAlt;
@@ -435,7 +435,49 @@ function fromVote(k, v) {
   if (v.src === 'am') { const c = amCache[k.slice(2)]; if (c) { t.art = c[3]; t.p = t.p || c[2]; t.u = t.u || c[4] } }
   return t;
 }
+// ---------- "For you": rank unrated songs by what you've liked and skipped ----------
+const STOP = new Set('the and for you your with from this that are was not but all theme ost version part mix main pokemon'.split(' '));
+const words = (t, game = '') => { const skip = new Set(game.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z]+/)); return [...new Set(t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z ]+/g, ' ').split(' ').filter(w => w.length > 2 && !STOP.has(w) && !skip.has(w)))] };
+function tasteProfile() {
+  const byGame = {}, wl = {}, ws = {}, likedLens = [];
+  let L = 0, N = 0;
+  for (const v of Object.values(votes)) {
+    const up = v.r !== 'skip', g = byGame[v.gid] = byGame[v.gid] || { up: 0, n: 0 };
+    g.n++; N++; if (up) { g.up += v.r === 'love' ? 1.5 : 1; L++ }
+    for (const w of words(v.t || '', v.g || '')) (up ? wl : ws)[w] = ((up ? wl : ws)[w] || 0) + 1;
+    if (up && v.e != null) likedLens.push(v.e - (v.s || 0));
+  }
+  const base = (L + 1) / (N + 3);
+  const wscore = {}; for (const w of new Set([...Object.keys(wl), ...Object.keys(ws)])) { const a = wl[w] || 0, b = ws[w] || 0, n = a + b; if (n >= 2) wscore[w] = Math.log((a + 1) / (b + 1) * (N - L + 1) / (L + 1)) * n / (n + 3) }
+  likedLens.sort((a, b) => a - b);
+  return { byGame, base, wscore, medLen: likedLens.length >= 3 ? likedLens[likedLens.length >> 1] : null, N, L };
+}
+function scoreTrack(t, P) {
+  const a = t.vars ? t.vars[0] : t, g = P.byGame[t.gid];
+  const gAff = g ? (g.up + P.base * 3) / (g.n + 3) : P.base;
+  let sc = 3 * (gAff - P.base), why = '', best = 0;
+  if (g && g.up >= 2 && gAff > P.base * 1.3) { why = 'You’ve liked a lot from ' + t.game; best = gAff - P.base }
+  const ws = words(t.title, t.game).map(w => [w, P.wscore[w] || 0]);
+  if (ws.length) { const avg = ws.reduce((x, [, v]) => x + v, 0) / ws.length; sc += avg; const top = ws.sort((x, y) => y[1] - x[1])[0]; if (top[1] > .6 && (!why || top[1] / 3 > best)) why = 'You tend to like “' + top[0] + '” tracks' }
+  if (P.medLen && a.dur) sc -= .35 * Math.abs(Math.log(a.dur / P.medLen));
+  if (!g) why = why || 'A game you haven’t tried yet';
+  t.why = why; return sc + Math.random() * .5;
+}
+function forYouQueue(pool) {
+  const P = tasteProfile();
+  const scored = pool.map(t => [scoreTrack(t, P), t]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
+  // Spread games out: never the same game within 5 cards, and mix in untried games now and then.
+  const out = [], recent = [], left = scored.slice();
+  while (left.length && out.length < 400) {
+    let i = left.findIndex(t => !recent.includes(t.gid));
+    if (out.length % 6 === 5) { const j = left.findIndex(t => !P.byGame[t.gid] && !recent.includes(t.gid)); if (j >= 0) i = j }
+    if (i < 0) i = 0;
+    const t = left.splice(i, 1)[0]; out.push(t); recent.push(t.gid); if (recent.length > 5) recent.shift();
+  }
+  return out;
+}
 function buildQueue() {
+  if (scope === 'foryou') { queue = forYouQueue(games.filter(g => !hidden.has(g.id)).flatMap(tracksOf).filter(t => !rated(t))); return }
   if (scope === 'liked') { queue = Object.entries(votes).filter(([, v]) => v.r === 'like' && !v.rv).map(([k, v]) => fromVote(k, v)).sort((a, b) => rnd(a.key) - rnd(b.key)); return }
   const gs = scope === 'all' ? games.filter(g => !hidden.has(g.id)) : [byId[scope]].filter(Boolean);
   queue = gs.flatMap(tracksOf).filter(t => !rated(t));
@@ -452,7 +494,7 @@ function show(gesture) {
   if (nxt) { $('#card-back img').src = art(nxt); $('#card-back .ttl').textContent = nxt.title; $('#card-back .sub').textContent = nxt.game }
   if (!cur) {
     stopAll();
-    $('#empty').innerHTML = scope === 'liked' ? 'You’ve been through all your liked songs.<br><a href="#playlist">See your playlist</a>' : scope === 'all' ? 'You’ve rated every loaded track.<br><a href="#games">Back to your games</a>' : 'That’s every track for this game.<br><button class="link" id="to-all">Swipe all games</button>';
+    $('#empty').innerHTML = scope === 'foryou' ? 'You’ve rated everything. Impressive.<br><a href="#playlist">See your playlist</a>' : scope === 'liked' ? 'You’ve been through all your liked songs.<br><a href="#playlist">See your playlist</a>' : scope === 'all' ? 'You’ve rated every loaded track.<br><a href="#games">Back to your games</a>' : 'That’s every track for this game.<br><button class="link" id="to-all">Swipe all games</button>';
     const ta = $('#to-all'); if (ta) ta.onclick = () => { scope = 'all'; save('tp-scope', scope); renderScope(); buildQueue(); show(true) };
     $('#prog').textContent = ''; return;
   }
@@ -462,8 +504,8 @@ function show(gesture) {
   $('#c-vars').innerHTML = cur.vars ? cur.vars.map((v, i) => `<button class="vchip ${i === cur.vi ? 'on' : ''}" data-vi="${i}">${esc(v.vname)}</button>`).join('') : '';
   $('#c-hide').classList.toggle('hide', scope === 'liked');
   const len = a.dur != null ? fmt(a.dur) : '';
-  $('#c-tags').innerHTML = `<span class="tag">${srcName(a)}</span>${len ? `<span class="tag">${len}</span>` : ''}`;
-  $('#prog').textContent = scope === 'liked' ? queue.length + (queue.length === 1 ? ' liked song' : ' liked songs') + ' left · ↑ love · → keep liked · ← remove' : queue.length + ' left' + (scope === 'all' ? ' across your games' : ' in ' + cur.game);
+  $('#c-tags').innerHTML = `<span class="tag">${srcName(a)}</span>${len ? `<span class="tag">${len}</span>` : ''}${scope === 'foryou' && cur.why ? `<div style="color:var(--gold);font-size:14px;margin-top:4px">✨ ${esc(cur.why)}</div>` : ''}`;
+  $('#prog').textContent = scope === 'liked' ? queue.length + (queue.length === 1 ? ' liked song' : ' liked songs') + ' left · ↑ love · → keep liked · ← remove' : queue.length + ' left' + (scope === 'all' || scope === 'foryou' ? ' across your games' : ' in ' + cur.game);
   play(a, gesture);
 }
 $('#c-vars').onclick = e => {
@@ -530,7 +572,10 @@ function rate(r) {
   votes[t.key] = { r, t: t.title, a: t.artist || '', g: t.game, gid: t.gid, src: t.src, v: t.v, s: t.s, e: t.e, b: t.b, p: t.p, u: t.u, at: Date.now() };
   save('tp-votes', votes); history.push({ item: cur, key: t.key });
   fly(r);
-  queue.shift(); unlocked = true; show(true); renderCount();
+  queue.shift(); unlocked = true;
+  // "For you" re-learns from your swipes every 10 cards.
+  if (scope === 'foryou' && (++fySince >= 10 || queue.length < 20)) { fySince = 0; buildQueue() }
+  show(true); renderCount();
 }
 function fly(r) {
   const card = $('#card'), ghost = card.cloneNode(true);
