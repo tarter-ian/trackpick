@@ -40,7 +40,7 @@ let amCache = load('tp-am-v1', {});         // trackId -> [title, artist, previe
 let albCache = load('tp-alb-v1', {});       // albumId -> [trackIds]
 let albChoice = load('tp-alb-choice', {});  // gameId -> [albumIds] picked by hand
 let games = [], byId = {}, seriesTracks = {};
-let history = [];
+let history = [], votesDirty = false;
 let minLen = load('tp-minlen', 30);          // seconds; tracks known to be shorter are left out
 
 // ---------- parse data files ----------
@@ -112,9 +112,22 @@ function rawTracks(g) {
   }
   const ids = [...g.amIds]; for (const a of gameAlbums(g)) if (albCache[a]) ids.push(...albCache[a]);
   // When a full YouTube soundtrack exists, Apple previews only fill in songs it doesn't have.
-  const ytKeys = g.ytFirst ? out.filter(t => t.src === 'yt').flatMap(t => [songKey(t.title), ...t.title.split(/\s+[-–—~]\s+/).map(songKey)]).filter(k => k.length > 2) : null;
-  const inYT = k => ytKeys.some(y => y === k || (k.length > 5 && (y.includes(k) || k.includes(y))));
-  for (const id of ids) { const c = amCache[id]; if (c && ytKeys && inYT(songKey(c[0]))) continue; if (c) push({ key: 'a:' + id, src: 'am', id, title: c[0], artist: c[1], p: c[2], art: c[3], u: c[4], dur: c[6] ?? null, gid: g.id, game: g.name }) }
+  const ytList = g.ytFirst ? out.filter(t => t.src === 'yt').map(t => [t, [songKey(t.title), ...t.title.split(/\s+[-–—~]\s+/).map(songKey)].filter(k => k.length > 2)]) : null;
+  const matchYT = k => ytList.find(([, ks]) => ks.some(y => y === k || (k.length > 5 && (y.includes(k) || k.includes(y)))));
+  for (const id of ids) {
+    const c = amCache[id];
+    if (c && ytList) {
+      const m = matchYT(songKey(c[0]));
+      if (m) {
+        // Keep a rating given to the Apple version of this song.
+        const old = votes['a:' + id], yk = m[0].key;
+        if (old && !votes[yk]) { const t = m[0]; votes[yk] = { ...old, t: t.title, a: '', src: 'yt', v: t.v, s: t.s, e: t.e, p: undefined, u: undefined }; delete votes['a:' + id]; votesDirty = true }
+        continue;
+      }
+    }
+    if (c) push({ key: 'a:' + id, src: 'am', id, title: c[0], artist: c[1], p: c[2], art: c[3], u: c[4], dur: c[6] ?? null, gid: g.id, game: g.name })
+  }
+  if (votesDirty) { votesDirty = false; save('tp-votes', votes) }
   return out;
 }
 // Variations of one theme (Day/Night, seasons, phases, 8-bit and music-box versions) share a card.
