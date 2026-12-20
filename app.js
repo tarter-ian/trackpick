@@ -178,7 +178,7 @@ function jsonp(url) {
   });
 }
 const IT = 'https://itunes.apple.com/lookup?country=us';
-function keepTrack(r) { amCache[r.trackId] = [r.trackName, r.artistName, r.previewUrl || '', (r.artworkUrl100 || '').replace('100x100', '600x600'), r.trackViewUrl || '', r.collectionId, r.trackTimeMillis ? Math.round(r.trackTimeMillis / 1000) : null] }
+function keepTrack(r) { amCache[r.trackId] = [r.trackName, r.artistName, r.previewUrl || '', (r.artworkUrl100 || '').replace('100x100', '600x600'), r.trackViewUrl || '', r.collectionId, r.trackTimeMillis ? Math.round(r.trackTimeMillis / 1000) : null, r.collectionName || '', (r.releaseDate || '').slice(0, 4)] }
 async function lookupIds(ids) {
   for (let i = 0; i < ids.length; i += 150) {
     const part = ids.slice(i, i + 150);
@@ -207,7 +207,7 @@ async function resolveAppleIds() {
   } catch { status('Apple Music didn’t answer. Apple tracks will load next time.') }
 }
 async function addLengths() {
-  const old = Object.keys(amCache).filter(id => Array.isArray(amCache[id]) && amCache[id].length < 7);
+  const old = Object.keys(amCache).filter(id => Array.isArray(amCache[id]) && amCache[id].length < 9);
   for (let i = 0; i < old.length; i += 150) {
     if (!navigator.onLine) return;
     try { const d = await jsonp(IT + '&id=' + old.slice(i, i + 150).join(',')); for (const r of d.results || []) if (r.wrapperType === 'track') keepTrack(r); save('tp-am-v1', amCache) } catch { return }
@@ -606,6 +606,29 @@ $('#c-hide').onclick = () => {
   $('#hid-note').innerHTML = `Hid ${esc(g.name)}. <button class="link" id="unhide-one">Undo</button>`; $('#hid-note').classList.remove('hide');
   $('#unhide-one').onclick = () => { hidden.delete(lastHidden.id); save('tp-hidden', [...hidden]); $('#hid-note').classList.add('hide'); renderScope(); buildQueue(); show(true) };
 };
+// ---------- About this song ----------
+function gameApple(g) { const ids = [...g.amIds]; for (const a of gameAlbums(g)) if (albCache[a]) ids.push(...albCache[a]); for (const id of ids) if (amCache[id]) return amCache[id]; return null }
+function aboutSong() {
+  if (!cur) return;
+  const t = act(), g = byId[t.gid] || { name: t.game, amIds: [], albums: [] };
+  const c = t.src === 'am' ? amCache[t.id] : null, ga = c || gameApple(g);
+  const who = t.artist || (ga && ga[1]) || '', album = (ga && ga[7]) || '', year = (ga && ga[8]) || '';
+  const v = votes[t.key], rating = v ? { like: '♥ Liked', love: '★ Loved', skip: '✕ Skipped' }[v.r] : 'Not rated yet';
+  const q = encodeURIComponent, gq = g.name.replace(/\(.*?\)/g, '').trim();
+  const rows = [['Game', g.name], cur.vars ? ['Version', t.vname] : null, who ? [t.src === 'am' ? 'Artist' : 'Composer', who + (t.src === 'am' ? '' : ' (from the Apple Music album)')] : null, album ? ['Album', album + (year ? ' · ' + year : '')] : null, t.dur ? ['Length', fmt(t.dur)] : null, ['Playing from', srcName(t)], ['Your rating', rating]].filter(Boolean);
+  openDlg(`<h3>${esc(t.title)}</h3>
+   <table style="width:100%;border-collapse:collapse;font-size:15px">${rows.map(([k, val]) => `<tr><td class="muted" style="padding:4px 12px 4px 0;vertical-align:top;white-space:nowrap">${esc(k)}</td><td style="padding:4px 0">${esc(val)}</td></tr>`).join('')}<tr id="yt-up" class="hide"><td class="muted" style="padding:4px 12px 4px 0">Uploaded by</td><td></td></tr></table>
+   <label>Learn more</label>
+   <div class="row" style="justify-content:flex-start;margin-top:4px">
+    <a class="btn sm" style="text-decoration:none;display:inline-flex;align-items:center" target="_blank" rel="noopener" href="https://www.google.com/search?q=${q('"' + t.title + '" ' + gq + ' soundtrack')}">Search the web</a>
+    <a class="btn sm" style="text-decoration:none;display:inline-flex;align-items:center" target="_blank" rel="noopener" href="https://vgmdb.net/search?q=${q(gq)}">VGMdb</a>
+    <a class="btn sm" style="text-decoration:none;display:inline-flex;align-items:center" target="_blank" rel="noopener" href="https://www.google.com/search?q=${q(gq + ' wiki ' + t.title)}">Game wiki</a>
+    <a class="btn sm" style="text-decoration:none;display:inline-flex;align-items:center" target="_blank" rel="noopener" href="${esc(link(t))}">Open ${t.src === 'yt' ? 'on YouTube' : t.src === 'am' ? 'in Apple Music' : 'on Bandcamp'}</a>
+   </div>
+   <div class="row"><button class="btn" value="cancel">Close</button></div>`, () => { });
+  if (t.src === 'yt') fetch('https://www.youtube.com/oembed?format=json&url=' + q('https://www.youtube.com/watch?v=' + t.v)).then(r => r.json()).then(d => { const r = $('#yt-up'); if (r && d.author_name) { r.lastElementChild.textContent = d.author_name + ' · “' + d.title + '”'; r.classList.remove('hide') } }).catch(() => { });
+}
+$('#c-info').onclick = aboutSong;
 $('#b-like').onclick = () => rate('like'); $('#b-skip').onclick = () => rate('skip'); $('#b-love').onclick = () => rate('love'); $('#undo').onclick = undo;
 $('#b-open').onclick = () => { if (cur) window.open(link(act()), '_blank', 'noopener') };
 addEventListener('keydown', e => {
