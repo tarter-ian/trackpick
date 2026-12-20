@@ -128,6 +128,8 @@ function rawTracks(g) {
     if (c) push({ key: 'a:' + id, src: 'am', id, title: c[0], artist: c[1], p: c[2], art: c[3], u: c[4], dur: c[6] ?? null, gid: g.id, game: g.name })
   }
   if (votesDirty) { votesDirty = false; save('tp-votes', votes) }
+  // Where each song sits in its soundtrack, 0 = first track, 1 = last (soundtracks mostly run in game order).
+  for (const src of ['yt', 'bc', 'am']) { const grp = out.filter(t => t.src === src); grp.forEach((t, i) => t.pos = grp.length > 1 ? i / (grp.length - 1) : .5) }
   return out;
 }
 // Variations of one theme (Day/Night, seasons, phases, 8-bit and music-box versions) share a card.
@@ -455,15 +457,19 @@ function composersOf(gid, title, artist) {
   if (m && !/theme|battle|version|mix|remix/i.test(m[1])) return [m[1].trim()];
   return gameMeta(gid).composers || [];
 }
+const POS = [[.15, 'opening tracks'], [.4, 'early-game tracks'], [.7, 'mid-game tracks'], [.9, 'late-game tracks'], [1.01, 'final tracks']];
+const posBin = p => p == null ? null : POS.findIndex(([m]) => p < m);
 const decade = y => y ? Math.floor(+y / 5) * 5 : null;   // five-year eras
 function tasteProfile() {
   for (const k in gameMetaCache) delete gameMetaCache[k];
-  const byGame = {}, wl = {}, ws = {}, likedLens = [], comp = {}, era = {};
+  const byGame = {}, wl = {}, ws = {}, likedLens = [], comp = {}, era = {}, part = {}, posOf = {};
+  for (const g of games) for (const t of rawTracks(g)) posOf[t.key] = t.pos;
   let L = 0, N = 0;
-  for (const v of Object.values(votes)) {
+  for (const [k, v] of Object.entries(votes)) {
     const up = v.r !== 'skip', g = byGame[v.gid] = byGame[v.gid] || { up: 0, n: 0 };
     g.n++; N++; if (up) { g.up += v.r === 'love' ? 1.5 : 1; L++ }
     for (const cmp of composersOf(v.gid, v.t || '', v.a)) { const c = comp[cmp] = comp[cmp] || { up: 0, n: 0, games: new Set() }; c.n++; c.games.add(v.gid); if (up) c.up += v.r === 'love' ? 1.5 : 1 }
+    const pb = posBin(posOf[k]); if (pb != null) { const q = part[pb] = part[pb] || { up: 0, n: 0 }; q.n++; if (up) q.up++ }
     const d = decade(gameMeta(v.gid).year); if (d) { const e = era[d] = era[d] || { up: 0, n: 0 }; e.n++; if (up) e.up++ }
     for (const w of words(v.t || '', v.g || '')) (up ? wl : ws)[w] = ((up ? wl : ws)[w] || 0) + 1;
     if (up && v.e != null) likedLens.push(v.e - (v.s || 0));
@@ -471,7 +477,7 @@ function tasteProfile() {
   const base = (L + 1) / (N + 3);
   const wscore = {}; for (const w of new Set([...Object.keys(wl), ...Object.keys(ws)])) { const a = wl[w] || 0, b = ws[w] || 0, n = a + b; if (n >= 2) wscore[w] = Math.log((a + 1) / (b + 1) * (N - L + 1) / (L + 1)) * n / (n + 3) }
   likedLens.sort((a, b) => a - b);
-  return { byGame, base, comp, era, wscore, medLen: likedLens.length >= 3 ? likedLens[likedLens.length >> 1] : null, N, L };
+  return { byGame, base, comp, era, part, wscore, medLen: likedLens.length >= 3 ? likedLens[likedLens.length >> 1] : null, N, L };
 }
 function scoreTrack(t, P) {
   const a = t.vars ? t.vars[0] : t, g = P.byGame[t.gid];
@@ -485,6 +491,9 @@ function scoreTrack(t, P) {
   let cBest = null, cVal = 0;
   for (const cmp of composersOf(t.gid, a.title || t.title, a.artist)) { const c = P.comp[cmp]; if (!c || c.n < 2) continue; const aff = (c.up + P.base * 3) / (c.n + 3) - P.base; if (Math.abs(aff) > Math.abs(cVal)) { cVal = aff; cBest = { name: cmp, other: [...c.games].some(x => x !== t.gid) } } }
   if (cBest) { sc += 2.5 * cVal; if (cVal > .15 && (!why || !g || cBest.other)) why = 'You like music by ' + cBest.name }
+  // Position: opening, early, mid, late or final part of the soundtrack.
+  const pb = posBin(a.pos ?? t.pos), q = pb != null && P.part[pb];
+  if (q && q.n >= 6) { const aff = (q.up + P.base * 3) / (q.n + 3) - P.base; sc += 1.5 * aff; if (!why && aff > .15) why = 'You tend to like ' + POS[pb][1] }
   // Era: a small nudge toward the release years you like.
   const d = decade(gameMeta(t.gid).year), e = d && P.era[d];
   if (e && e.n >= 4) { const aff = (e.up + P.base * 3) / (e.n + 3) - P.base; sc += aff; if (!why && aff > .2) why = 'You like soundtracks from around ' + d }
