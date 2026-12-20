@@ -103,9 +103,9 @@ function buildDerived() {
 
 // ---------- tracks ----------
 function gameAlbums(g) { return albChoice[g.id] || g.albums }
-function rawTracks(g) {
+function rawTracks(g, all = false) {
   const out = [], seen = new Set();
-  const push = t => { if (seen.has(t.key)) return; seen.add(t.key); if (t.dur != null && t.dur < minLen && !votes[t.key]) return; out.push(t) };
+  const push = t => { if (seen.has(t.key)) return; seen.add(t.key); if (!all && t.dur != null && t.dur < minLen && !votes[t.key]) return; out.push(t) };
   for (const t of g.emb) {
     if (t.b) push({ key: 'b:' + t.b, src: 'bc', b: t.b, title: t.title, gid: g.id, game: g.name });
     else push({ key: 'y:' + t.v + ':' + (t.s || 0), src: 'yt', v: t.v, s: t.s, e: t.e, dur: t.e != null ? t.e - (t.s || 0) : null, title: t.title, gid: g.id, game: g.name });
@@ -329,7 +329,7 @@ function renderList() {
       meta = `${st.n} track${st.n === 1 ? '' : 's'} · ${st.left ? st.left + ' left' : 'finished'}${nl ? ' · More to load' : ''}${g.note ? ' · ' + esc(g.note) : ''}`;
       acts = `${nl ? `<button class="btn sm" data-load="${esc(g.id)}">Load</button>` : ''}<button class="btn sm" data-swipe="${esc(g.id)}" ${st.left ? '' : 'disabled'}>Swipe</button>`;
     }
-    rows.push(`<div class="game"><img class="thumb" src="${thumb(g.name)}" alt=""><div class="info"><div class="gname">${esc(g.name)}</div><div class="gmeta">${meta}</div></div><div class="acts">${acts}<button class="btn sm" data-edit="${esc(g.id)}" aria-label="Edit ${esc(g.name)}">⋯</button></div></div>`);
+    rows.push(`<div class="game"><img class="thumb" src="${thumb(g.name)}" alt=""><div class="info" data-open="${esc(g.id)}" style="cursor:pointer"><div class="gname">${esc(g.name)} <span class="muted" style="font-weight:400">›</span></div><div class="gmeta">${meta}</div></div><div class="acts">${acts}<button class="btn sm" data-edit="${esc(g.id)}" aria-label="Edit ${esc(g.name)}">⋯</button></div></div>`);
   }
   $('#list').innerHTML = rows.join('') || '<div class="game"><div class="info muted">No games match.</div></div>';
   $('#g-count').textContent = total;
@@ -338,6 +338,7 @@ function renderList() {
 }
 function rank(g) { const st = stats(g); if (g.searchOnly) return 4; if (!st.n) return 3; if (!st.left) return 2; return 1 }
 $('#list').onclick = e => {
+  const o = e.target.closest('[data-open]'); if (o) { openGame(o.dataset.open); return }
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.swipe) { scope = b.dataset.swipe; save('tp-scope', scope); location.hash = 'swipe' }
   if (b.dataset.load) loadGame(byId[b.dataset.load]);
@@ -621,6 +622,7 @@ function togglePlay() {
 }
 $('#tapplay').onclick = () => { unlocked = true; $('#tapplay').classList.add('hide'); if (cur && cur.src === 'am') $('#aud').play().catch(() => { }) };
 
+const voteFor = (t, r) => ({ r, t: t.title, a: t.artist || '', g: t.game, gid: t.gid, src: t.src, v: t.v, s: t.s, e: t.e, b: t.b, p: t.p, u: t.u, at: Date.now() });
 function rate(r) {
   if (!cur) return;
   const t = act();
@@ -630,7 +632,7 @@ function rate(r) {
     save('tp-votes', votes); history.push({ t, before });
     fly(r); queue.shift(); unlocked = true; show(true); renderCount(); return;
   }
-  votes[t.key] = { r, t: t.title, a: t.artist || '', g: t.game, gid: t.gid, src: t.src, v: t.v, s: t.s, e: t.e, b: t.b, p: t.p, u: t.u, at: Date.now() };
+  votes[t.key] = voteFor(t, r);
   save('tp-votes', votes); history.push({ item: cur, key: t.key });
   fly(r);
   queue.shift(); unlocked = true;
@@ -742,16 +744,59 @@ $('#pl-copy').onclick = async () => {
   setTimeout(() => $('#pl-copy').textContent = 'Copy as text', 1500);
 };
 
+// ---------- one game's song list ----------
+let gameId = load('tp-gameview', null), gTracks = [], miniAud = new Audio();
+function openGame(id) { gameId = id; save('tp-gameview', id); location.hash = 'game' }
+function renderGame() {
+  const g = byId[gameId]; if (!g) { location.hash = 'games'; return }
+  if (needsLoad(g)) loadGame(g, true).then(() => view === 'game' && renderGame());
+  gTracks = rawTracks(g, true);
+  const q = $('#gq').value.trim().toLowerCase(), f = $('#gf').value;
+  const n = { like: 0, love: 0, skip: 0 }; for (const t of gTracks) if (votes[t.key]) n[votes[t.key].r]++;
+  $('#g-title').textContent = g.name;
+  $('#g-sum').textContent = `${gTracks.length} songs · ${n.love} loved · ${n.like} liked · ${n.skip} skipped · ${gTracks.length - n.love - n.like - n.skip} unrated`;
+  $('#g-list').innerHTML = gTracks.map((t, i) => {
+    const r = votes[t.key] && votes[t.key].r;
+    if (q && !t.title.toLowerCase().includes(q)) return '';
+    if (f === 'unrated' && r) return ''; if (f === 'picked' && !(r === 'like' || r === 'love')) return '';
+    const short = t.dur != null && t.dur < minLen;
+    return `<div class="song${r === 'skip' ? ' sk' : ''}"><button class="play" data-play="${i}" aria-label="Play ${esc(t.title)}">▶</button><div class="st" data-play="${i}"><div>${esc(t.title)}</div><div class="muted" style="font-size:13px">${t.dur != null ? fmt(t.dur) : ''}${short ? ' · short' : ''}${t.src === 'am' ? ' · Apple preview' : t.src === 'bc' ? ' · Bandcamp' : ''}</div></div>
+      <div class="rb"><button data-r="love" data-i="${i}" class="${r === 'love' ? 'on love' : ''}" aria-label="Love">★</button><button data-r="like" data-i="${i}" class="${r === 'like' ? 'on like' : ''}" aria-label="Like">♥</button><button data-r="skip" data-i="${i}" class="${r === 'skip' ? 'on skip' : ''}" aria-label="Skip">✕</button></div></div>`;
+  }).join('') || '<p class="muted">No songs match.</p>';
+}
+$('#gq').oninput = renderGame; $('#gf').onchange = renderGame;
+$('#g-list').onclick = e => {
+  const rb = e.target.closest('[data-r]');
+  if (rb) {
+    const t = gTracks[+rb.dataset.i], r = rb.dataset.r;
+    if (votes[t.key] && votes[t.key].r === r) delete votes[t.key]; else votes[t.key] = voteFor(t, r);
+    save('tp-votes', votes); renderCount(); renderGame(); return;
+  }
+  const p = e.target.closest('[data-play]'); if (p) miniPlay(gTracks[+p.dataset.play]);
+};
+function miniPlay(t) {
+  miniAud.pause(); $('#mini').classList.remove('hide');
+  $('#mini-t').textContent = t.title;
+  const box = $('#mini-media');
+  if (t.src === 'yt') box.innerHTML = `<iframe title="Player" allow="autoplay; encrypted-media" src="https://www.youtube.com/embed/${encodeURIComponent(t.v)}?autoplay=1&playsinline=1&rel=0&start=${t.s || 0}${t.e ? '&end=' + t.e : ''}"></iframe>`;
+  else if (t.src === 'bc') box.innerHTML = `<iframe title="Bandcamp player" src="https://bandcamp.com/EmbeddedPlayer/track=${encodeURIComponent(t.b)}/size=small/bgcol=1a1c26/linkcol=5fe0b0/transparent=true/"></iframe>`;
+  else { box.innerHTML = ''; if (t.p) { miniAud.src = t.p; miniAud.play().catch(() => { }) } }
+}
+function miniStop() { miniAud.pause(); $('#mini-media').innerHTML = ''; $('#mini').classList.add('hide') }
+$('#mini-x').onclick = miniStop;
+
 // ---------- routing ----------
 let view = 'games';
 function route() {
-  const h = location.hash.slice(1); view = ['swipe', 'playlist', 'series'].includes(h) ? h : 'games';
-  for (const v of ['games', 'swipe', 'playlist', 'series']) $('#v-' + v).classList.toggle('hide', v !== view);
+  const h = location.hash.slice(1); view = ['swipe', 'playlist', 'series', 'game'].includes(h) ? h : 'games';
+  if (view !== 'game') miniStop();
+  for (const v of ['games', 'swipe', 'playlist', 'series', 'game']) $('#v-' + v).classList.toggle('hide', v !== view);
   for (const v of ['games', 'swipe', 'playlist']) $('#nav-' + v).classList.toggle('on', v === view);
   if (view !== 'swipe') stopAll();
   if (view === 'swipe') { renderScope(); buildQueue(); show(false) }
   if (view === 'playlist') renderPlaylist();
   if (view === 'series') renderSeries();
+  if (view === 'game') { $('#gq').value = ''; renderGame() }
   if (view === 'games') renderList();
   scrollTo(0, 0);
 }
