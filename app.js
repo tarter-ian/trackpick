@@ -44,6 +44,9 @@ let history = [];
 let minLen = load('tp-minlen', 30);          // seconds; tracks known to be shorter are left out
 
 // ---------- parse data files ----------
+// English localized names for titles that use Japanese romanization.
+const EN = [[/Naruhodou Ryuunosuke/g, 'Ryunosuke Naruhodo'], [/Naruhodou Ryuutarou/g, 'Ryutaro Naruhodo'], [/Asougi Kazuma/g, 'Kazuma Asogi'], [/Mikotoba Susato/g, 'Susato Mikotoba'], [/Natsume Souseki/g, 'Soseki Natsume'], [/Mamemomi Heita/g, 'Heita Mamemomi'], [/Dai Gyakuten Saiban/g, 'The Great Ace Attorney'], [/Gyakuten Kenji 2/g, 'Ace Attorney Investigations 2'], [/Gyakuten Kenji/g, 'Ace Attorney Investigations']];
+const english = t => EN.reduce((x, [a, b]) => x.replace(a, b), t);
 function parseBlocks(txt) {
   const out = {}; let cur = null, v = null;
   for (const line of txt.split('\n')) {
@@ -56,7 +59,7 @@ function parseBlocks(txt) {
       else if (/^\d+(-\d+)?$/.test(p)) { const [s, e] = p.split('-'); t.s = +s; if (e) t.e = +e }
       else title += '|' + p;
     }
-    t.title = title;
+    t.title = english(title);
     if (!t.b) t.v = v;
     cur.tracks.push(t);
   }
@@ -65,13 +68,16 @@ function parseBlocks(txt) {
 
 async function boot() {
   status('Loading library…');
-  const [g, c, s] = await Promise.all(['data/games.txt', 'data/catalog.txt', 'data/series.txt'].map(u => fetch(u).then(r => r.text())));
+  const [g, c, s, f] = await Promise.all(['data/games.txt', 'data/catalog.txt', 'data/series.txt', 'data/full.txt'].map(u => fetch(u).then(r => r.ok ? r.text() : '').catch(() => '')));
+  const full = parseBlocks(f);
   const cat = parseBlocks(c); seriesTracks = parseBlocks(s);
   for (const line of g.split('\n')) {
     if (!line) continue;
     const [id, name, alb, , deltas] = line.split('|'); const gid = +id;
     if (GROUP_IDS.has(gid)) continue;
     let p = 0; const amIds = (deltas || '').split(' ').filter(Boolean).map(d => (p += +d));
+    // A full-length YouTube soundtrack replaces 30-second Apple Music previews.
+    if (full[id]) { games.push({ id: String(gid), name, albums: [], amIds: [], emb: full[id].tracks, label: 'YouTube', note: full[id].note === 'Full soundtrack' ? '' : full[id].note }); continue }
     const emb = cat[id];
     games.push({ id: String(gid), name, albums: NEW_ALBUMS[gid] || (+alb ? [+alb] : []), amIds, emb: emb ? emb.tracks : [], label: emb ? emb.label : '', note: (emb && emb.note) || NOTES[gid] || '' });
   }
