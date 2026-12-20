@@ -357,11 +357,19 @@ let scope = load('tp-scope', 'all'), queue = [], cur = null, order = {}, unlocke
 const rnd = k => order[k] ?? (order[k] = Math.random());
 function renderScope() {
   const opts = games.filter(g => !hidden.has(g.id)).map(g => [g, stats(g)]).filter(([, s]) => s.left).sort((a, b) => a[0].name.localeCompare(b[0].name));
-  if (scope !== 'all' && !opts.some(([g]) => g.id === scope)) scope = 'all';
-  $('#scope').innerHTML = `<option value="all">All games, shuffled</option>` + opts.map(([g, s]) => `<option value="${esc(g.id)}" ${g.id === scope ? 'selected' : ''}>${esc(g.name)} · ${s.left} left</option>`).join('');
+  const liked = Object.values(votes).filter(v => v.r === 'like').length;
+  if (scope !== 'all' && !(scope === 'liked' && liked) && !opts.some(([g]) => g.id === scope)) scope = 'all';
+  $('#scope').innerHTML = `<option value="all">All games, shuffled</option>` + (liked ? `<option value="liked" ${scope === 'liked' ? 'selected' : ''}>♥ Liked songs: pick your loves</option>` : '') + opts.map(([g, s]) => `<option value="${esc(g.id)}" ${g.id === scope ? 'selected' : ''}>${esc(g.name)} · ${s.left} left</option>`).join('');
 }
 $('#scope').onchange = () => { scope = $('#scope').value; save('tp-scope', scope); buildQueue(); show(false) };
+// Turn a saved vote back into a playable track.
+function fromVote(k, v) {
+  const t = { key: k, src: v.src, v: v.v, s: v.s, e: v.e, b: v.b, p: v.p, u: v.u, title: v.t, artist: v.a, game: v.g, gid: v.gid };
+  if (v.src === 'am') { const c = amCache[k.slice(2)]; if (c) { t.art = c[3]; t.p = t.p || c[2]; t.u = t.u || c[4] } }
+  return t;
+}
 function buildQueue() {
+  if (scope === 'liked') { queue = Object.entries(votes).filter(([, v]) => v.r === 'like' && !v.rv).map(([k, v]) => fromVote(k, v)).sort((a, b) => rnd(a.key) - rnd(b.key)); return }
   const gs = scope === 'all' ? games.filter(g => !hidden.has(g.id)) : [byId[scope]].filter(Boolean);
   queue = gs.flatMap(tracksOf).filter(t => !votes[t.key]);
   if (scope === 'all') queue.sort((a, b) => rnd(a.key) - rnd(b.key));
@@ -377,7 +385,7 @@ function show(gesture) {
   if (nxt) { $('#card-back img').src = art(nxt); $('#card-back .ttl').textContent = nxt.title; $('#card-back .sub').textContent = nxt.game }
   if (!cur) {
     stopAll();
-    $('#empty').innerHTML = scope === 'all' ? 'You’ve rated every loaded track.<br><a href="#games">Back to your games</a>' : 'That’s every track for this game.<br><button class="link" id="to-all">Swipe all games</button>';
+    $('#empty').innerHTML = scope === 'liked' ? 'You’ve been through all your liked songs.<br><a href="#playlist">See your playlist</a>' : scope === 'all' ? 'You’ve rated every loaded track.<br><a href="#games">Back to your games</a>' : 'That’s every track for this game.<br><button class="link" id="to-all">Swipe all games</button>';
     const ta = $('#to-all'); if (ta) ta.onclick = () => { scope = 'all'; save('tp-scope', scope); renderScope(); buildQueue(); show(true) };
     $('#prog').textContent = ''; return;
   }
@@ -385,7 +393,7 @@ function show(gesture) {
   $('#c-game').textContent = cur.game + (cur.artist ? ' · ' + cur.artist : '');
   const len = cur.e != null && cur.s != null ? fmt(cur.e - cur.s) : '';
   $('#c-tags').innerHTML = `<span class="tag">${srcName(cur)}</span>${len ? `<span class="tag">${len}</span>` : ''}`;
-  $('#prog').textContent = queue.length + ' left' + (scope === 'all' ? ' across your games' : ' in ' + cur.game);
+  $('#prog').textContent = scope === 'liked' ? queue.length + (queue.length === 1 ? ' liked song' : ' liked songs') + ' left · ↑ love · → keep liked · ← remove' : queue.length + ' left' + (scope === 'all' ? ' across your games' : ' in ' + cur.game);
   play(cur, gesture);
 }
 
@@ -435,6 +443,12 @@ $('#tapplay').onclick = () => { unlocked = true; $('#tapplay').classList.add('hi
 function rate(r) {
   if (!cur) return;
   const t = cur;
+  if (scope === 'liked') {
+    const before = { ...votes[t.key] };
+    if (r === 'like') votes[t.key].rv = 1; else { votes[t.key].r = r; delete votes[t.key].rv }
+    save('tp-votes', votes); history.push({ t, before });
+    fly(r); queue.shift(); unlocked = true; show(true); renderCount(); return;
+  }
   votes[t.key] = { r, t: t.title, a: t.artist || '', g: t.game, gid: t.gid, src: t.src, v: t.v, s: t.s, e: t.e, b: t.b, p: t.p, u: t.u, at: Date.now() };
   save('tp-votes', votes); history.push(t);
   fly(r);
@@ -453,8 +467,10 @@ function fly(r) {
   setTimeout(() => ghost.remove(), 360);
 }
 function undo() {
-  const t = history.pop(); if (!t) return;
-  delete votes[t.key]; save('tp-votes', votes);
+  const h = history.pop(); if (!h) return;
+  const t = h.before ? h.t : h;
+  if (h.before) votes[t.key] = h.before; else delete votes[t.key];
+  save('tp-votes', votes);
   queue.unshift(t); show(true); renderCount();
 }
 $('#b-like').onclick = () => rate('like'); $('#b-skip').onclick = () => rate('skip'); $('#b-love').onclick = () => rate('love'); $('#undo').onclick = undo;
@@ -490,12 +506,17 @@ function vlink(v) { return v.src === 'yt' ? `https://www.youtube.com/watch?v=${v
 function renderPlaylist() {
   const all = Object.values(votes).filter(v => v.r !== 'skip');
   const loved = all.filter(v => v.r === 'love').length;
+  $('#pl-review').disabled = !(all.length - loved);
   $('#pl-sum').textContent = all.length ? `${all.length} tracks · ${loved} loved · ${all.length - loved} liked` : 'Nothing here yet. Swipe right or up on tracks you like.';
   const groups = {};
   for (const [k, v] of picks()) (groups[v.g] = groups[v.g] || []).push([k, v]);
   $('#pl-list').innerHTML = Object.keys(groups).sort().map(g => `<div class="pgroup"><h3>${esc(g)}</h3>${groups[g].sort((a, b) => (b[1].r === 'love') - (a[1].r === 'love')).map(([k, v]) => `<div class="ptrack"><span class="${v.r === 'love' ? 'star' : 'muted'}">${v.r === 'love' ? '★' : '♥'}</span><span class="t">${esc(v.t)}${v.a ? ' <span class="muted">· ' + esc(v.a) + '</span>' : ''}</span>${vlink(v) ? `<a href="${esc(vlink(v))}" target="_blank" rel="noopener">Open</a>` : ''}<button class="x" data-k="${esc(k)}" aria-label="Remove ${esc(v.t)}">×</button></div>`).join('')}</div>`).join('');
 }
 $('#pl-list').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; delete votes[b.dataset.k]; save('tp-votes', votes); renderPlaylist(); renderCount() };
+$('#pl-review').onclick = () => {
+  for (const v of Object.values(votes)) delete v.rv;
+  save('tp-votes', votes); scope = 'liked'; save('tp-scope', scope); location.hash = 'swipe';
+};
 $('#pl-copy').onclick = async () => {
   const txt = picks().map(([, v]) => `${v.r === 'love' ? '★' : '♥'} ${v.g} — ${v.t}${vlink(v) ? ' (' + vlink(v) + ')' : ''}`).sort().join('\n');
   try { await navigator.clipboard.writeText(txt); $('#pl-copy').textContent = 'Copied' } catch { $('#pl-copy').textContent = 'Copy failed' }
