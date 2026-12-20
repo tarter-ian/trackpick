@@ -106,7 +106,7 @@ function tracksOf(g) {
   for (const id of ids) { const c = amCache[id]; if (c) push({ key: 'a:' + id, src: 'am', id, title: c[0], artist: c[1], p: c[2], art: c[3], u: c[4], gid: g.id, game: g.name }) }
   return out;
 }
-function needsLoad(g) { return g.amIds.some(id => !(id in amCache)) || gameAlbums(g).some(a => !albCache[a]) }
+function needsLoad(g) { return g.amIds.some(id => !(id in amCache)) || gameAlbums(g).some(a => !albCache[a] || (!albCache[a].length && !g.triedFix)) }
 function stats(g) { const t = tracksOf(g); return { n: t.length, left: t.filter(x => !votes[x.key]).length } }
 function srcOf(g) { const s = new Set(); if (g.emb.some(t => t.b)) s.add('bc'); if (g.emb.some(t => t.v)) s.add('yt'); if (g.amIds.length || gameAlbums(g).length) s.add('am'); return s }
 
@@ -161,11 +161,28 @@ async function loadAllAlbums() {
   }
   status('');
 }
+// Apple sometimes retires an album ID. Find the album again by name.
+const norm = s => s.toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+async function replaceAlbum(g, dead) {
+  const d = await jsonp('https://itunes.apple.com/search?country=us&entity=album&limit=15&term=' + encodeURIComponent(g.name.replace(/\(.*?\)/g, '').trim()));
+  const want = norm(g.name.replace(/\(.*?\)/g, ''));
+  const ok = (d.results || []).filter(r => norm(r.collectionName).includes(want) && !/remix|piano|single|cover|lofi|lo-fi|orchestra|arrange/i.test(r.collectionName) && r.trackCount > 2);
+  ok.sort((a, b) => (/soundtrack|ost/i.test(b.collectionName) - /soundtrack|ost/i.test(a.collectionName)) || b.trackCount - a.trackCount);
+  const used = new Set(gameAlbums(g));
+  const pick = ok.find(r => !used.has(r.collectionId));
+  if (!pick) return false;
+  albChoice[g.id] = gameAlbums(g).map(a => a === dead ? pick.collectionId : a); save('tp-alb-choice', albChoice);
+  await lookupAlbum(pick.collectionId);
+  return true;
+}
 async function loadGame(g, quiet) {
   try {
     if (!quiet) status('Loading ' + g.name + '…');
     const miss = g.amIds.filter(id => !(id in amCache)); if (miss.length) await lookupIds(miss);
     for (const a of gameAlbums(g)) if (!albCache[a]) await lookupAlbum(a);
+    for (const a of [...gameAlbums(g)]) if (albCache[a] && !albCache[a].length) await replaceAlbum(g, a);
+    g.triedFix = true;
+    if (!quiet && !stats(g).n) { status(''); render(); return findAlbum(g) }
     if (!quiet) status('');
   } catch { status('Couldn’t reach Apple Music for ' + g.name + '. Try again in a moment.') }
   render();
