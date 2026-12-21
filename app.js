@@ -638,7 +638,9 @@ function fillFromLists(gm) {
   const keep = [];
   for (const t of gm.baseEmb) {
     const m = !t.b && byKey.get(songKey(t.title));
-    if (!m) { keep.push(t); continue }
+    const ok0 = t.b ? 'b:' + t.b : 'y:' + t.v + ':' + (t.s || 0);
+    // Older uploads the playlist doesn't match are dropped, unless you already rated them.
+    if (!m) { if (votes[ok0]) keep.push(t); continue }
     const ok = 'y:' + t.v + ':' + (t.s || 0), nk = 'y:' + m.v + ':0';
     if (votes[ok] && !votes[nk]) { votes[nk] = { ...votes[ok], v: m.v, s: undefined, e: undefined, t: m.title }; delete votes[ok]; votesDirty = true }
   }
