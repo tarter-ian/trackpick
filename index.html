@@ -144,6 +144,7 @@ nav a.on{background:#243a35;color:var(--mint)}
 .empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;border:1px dashed var(--line);border-radius:20px;padding:24px;color:var(--mute)}
 .zone{position:absolute;inset:0;z-index:1}
 .pp{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:48px;color:#fff;opacity:0;transition:opacity .5s;pointer-events:none;z-index:2;text-shadow:0 2px 12px rgba(0,0,0,.6)}
+.blocked{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;text-align:center;padding:16px;background:rgba(10,10,16,.92);color:#fff;font-weight:600;z-index:3}.blocked .btn{min-width:200px;text-align:center;text-decoration:none}
 .tapplay{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.45);border:0;color:#fff;font-weight:800;font-size:18px;z-index:2}
 </style>
 <section id="v-swipe" class="hide">
@@ -154,7 +155,7 @@ nav a.on{background:#243a35;color:var(--mint)}
    <div class="card back hide" id="card-back"><div class="media"><img alt=""></div><div class="meta"><div class="ttl"></div><div class="sub"></div></div></div>
    <div class="card" id="card">
     <div class="stamp like">LIKE</div><div class="stamp skip">SKIP</div><div class="stamp love">LOVE</div>
-    <div class="media" id="media"><img id="art" alt=""><div id="ytbox" class="hide"><div id="yt"></div></div><div id="bcbox" class="hide"></div><div class="zone" id="zone" aria-hidden="true"></div><div class="pp" id="pp"></div><button class="tapplay hide" id="tapplay">▶ Tap to play</button></div>
+    <div class="media" id="media"><img id="art" alt=""><div id="ytbox" class="hide"><div id="yt"></div></div><div id="bcbox" class="hide"></div><div class="zone" id="zone" aria-hidden="true"></div><div class="pp" id="pp"></div><button class="tapplay hide" id="tapplay">▶ Tap to play</button><div class="blocked hide" id="blocked"><div>YouTube won’t let this upload play outside its own app.</div><a class="btn" id="bl-yt" target="_blank" rel="noopener">Open in YouTube</a><button class="btn" id="bl-pv" disabled>Finding a preview…</button></div></div>
     <div class="meta"><div class="ttl" id="c-title"></div><div class="sub" id="c-game"></div><div class="vchips" id="c-vars"></div><div class="sub" id="c-tags"></div><div class="row" style="margin-top:auto"><button class="link" id="c-info" style="font-weight:600">ⓘ About this song</button><button class="link" id="c-hide" style="color:var(--mute);font-weight:400">Hide this game</button></div></div>
    </div>
    <div class="empty hide" id="empty"></div>
@@ -261,6 +262,6 @@ dialog .row{margin-top:16px;justify-content:flex-end}
 </style>
 <dialog id="dlg"><form method="dialog" id="dlg-form"></form></dialog>
 
-<script src="app.js?v=26"></script>
+<script src="app.js?v=27"></script>
 </body>
 </html>

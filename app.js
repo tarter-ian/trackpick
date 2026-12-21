@@ -581,6 +581,7 @@ function art(t) { if (t.vars) t = t.vars[t.vi || 0]; return t.src === 'yt' ? `ht
 function link(t) { if (t.vars) t = t.vars[t.vi || 0]; return t.src === 'yt' ? `https://www.youtube.com/watch?v=${t.v}${t.s ? '&t=' + t.s + 's' : ''}` : t.src === 'am' ? t.u : `https://bandcamp.com/EmbeddedPlayer/track=${t.b}/size=large/tracklist=false/` }
 function srcName(t) { return { yt: 'YouTube', am: 'Apple Music preview', bc: 'Bandcamp' }[t.src] }
 function show(gesture) {
+  $('#blocked').classList.add('hide');
   cur = queue[0] || null;
   const nxt = queue[1];
   $('#card').classList.toggle('hide', !cur); $('#empty').classList.toggle('hide', !!cur);
@@ -618,7 +619,21 @@ let plCache = load('tp-pl-v1', {}), plNeed = [];
 // Uploads YouTube refuses to play outside its site (a label's copyright block). They stop showing up.
 let dead = new Set(load('tp-dead', []));
 let ytCur = null, ytmCur = null;
-function markDead(t) { if (!t || dead.has(t.key)) return; dead.add(t.key); save('tp-dead', [...dead]); status('YouTube blocks this upload from playing here. Swipe on — it won’t show up again.') }
+// When an upload can't play here: offer to open it in YouTube, or play Apple's 30-second preview instead.
+let blPreview = null;
+function showBlocked(t) {
+  if (view !== 'swipe' || !cur || !t || (cur.key !== t.key && !(cur.vars || []).some(v => v.key === t.key))) return;
+  $('#bl-yt').href = 'https://www.youtube.com/watch?v=' + t.v + (t.s ? '&t=' + t.s : '');
+  const b = $('#bl-pv'); b.disabled = true; b.textContent = 'Finding a preview…'; blPreview = null;
+  $('#blocked').classList.remove('hide');
+  jsonp('https://itunes.apple.com/search?country=us&entity=song&limit=10&term=' + encodeURIComponent(t.title + ' ' + t.game.replace(/\(.*?\)/g, ''))).then(d => {
+    const k = songKey(t.title), r = (d.results || []).find(x => x.previewUrl && songKey(x.trackName).includes(k)) || null;
+    if (r) { blPreview = r.previewUrl; b.disabled = false; b.textContent = '▶ Play 30-second preview' } else b.textContent = 'No preview found';
+  }).catch(() => { b.textContent = 'No preview found' });
+}
+$('#bl-pv').onclick = () => { if (!blPreview) return; const a = $('#aud'); a.src = blPreview; a.play().catch(() => { }); $('#blocked').classList.add('hide') };
+function markDead(t) {
+  showBlocked(t); if (!t || dead.has(t.key)) return; dead.add(t.key); save('tp-dead', [...dead]); status('YouTube blocks this upload from playing here. Swipe on — it won’t show up again.') }
 let LISTS = {};
 function applyLists(txt) {
   let gid = null;
