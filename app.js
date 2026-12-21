@@ -654,9 +654,16 @@ function fillFromLists(gm) {
   if (!add.length) { gm.emb = gm.baseEmb; return }
   // The playlist replaces older single uploads of the same song; ratings move over to the playlist's copy.
   const byKey = new Map(add.map(t => [songKey(t.title), t]));
+  const fuzzy = title => {
+    const ks = [songKey(title), ...title.split(/\s+[-–—~:]\s+/).map(songKey)].filter(k => k.length > 4);
+    let best = null, bd = 1e9;
+    for (const [nk, t] of byKey) for (const k of ks) if (nk.length > 4 && (nk.includes(k) || k.includes(nk))) { const d = Math.abs(nk.length - k.length); if (d < bd) { bd = d; best = t } }
+    return best;
+  };
   const keep = [];
   for (const t of gm.baseEmb) {
-    const m = !t.b && byKey.get(songKey(t.title));
+    const ok1 = t.b ? 'b:' + t.b : 'y:' + t.v + ':' + (t.s || 0);
+    const m = !t.b && (byKey.get(songKey(t.title)) || (votes[ok1] ? fuzzy(t.title) : null));
     const ok0 = t.b ? 'b:' + t.b : 'y:' + t.v + ':' + (t.s || 0);
     // Older uploads the playlist doesn't match are dropped, unless you already rated them.
     if (!m) { if (votes[ok0]) keep.push(t); continue }
@@ -669,25 +676,27 @@ const gameKey = name => norm(name.replace(/\(.*?\)/g, '').replace(/^the legend o
 // Split an upload's title into parts and drop the parts that name the game, the uploader, track numbers or "OST".
 function titleParts(t, author, key) {
   t = t.replace(/\s*[\(\[][^\)\]]*(soundtrack|\bost\b|original game|music|track\s*\d|switch|\bhq\b|\bhd\b)[^\)\]]*[\)\]]/ig, '');
-  if (key) t = t.replace(/\s*[\(\[]([^\)\]]*)[\)\]]/g, (m, x) => norm(x).includes(key) ? '' : m);
+  if (key) t = t.replace(/\s*[\(\[]([^\)\]]*)[\)\]]/g, (m, x) => { const n = norm(x); return n.includes(key) || (n.length > 5 && key.includes(n)) ? '' : m });
   t = t.replace(/^.*?\b(ost|soundtrack)\b\s*:\s*/i, '').replace(/\s-(\d{1,3})\s+-\s/g, ' - $1 - ');
   const parts = t.split(/\s+\|\s+|\s+[-–—]\s+/).map(x => x.trim()).filter(Boolean);
   if (parts.length < 2) return parts;
-  return parts.filter(x => {
+  const kept = parts.filter(x => {
     const n = norm(x);
-    if (!n || /^\d{1,3}$/.test(n)) return false;
+    if (!n || /^(track|no)?\d{1,3}$/.test(n)) return false;
     if (key && n.includes(key)) return false;
     if (author && n === norm(author)) return false;
     if (/\b(soundtrack|ost)\b/i.test(x)) return false;
     return true;
   });
+  // "Outer Wilds OST #02 - Outer Wilds": every part names the game, so the last part is the song.
+  return kept.length ? kept : [parts.find(x => !/\b(soundtrack|ost)\b|#\d/i.test(x)) || parts[parts.length - 1]];
 }
 function cleanTitles(items, key) {
   const ps = items.map(([, t, au]) => { const p = titleParts(t, au, key); return p.length ? p : [t] });
   // A part that most titles share (an album name, say) is not the song's name.
   const cnt = {}; for (const p of ps) for (const x of new Set(p.map(norm))) cnt[x] = (cnt[x] || 0) + 1;
   const lim = Math.max(3, ps.length * .4);
-  return ps.map((p, i) => { const k = p.filter(x => cnt[norm(x)] < lim || p.length === 1); return (k.length ? k : p).join(' - ').replace(/^\s*\d{1,3}\s*[.\-–:)]\s*/, '').trim() || items[i][1] });
+  return ps.map((p, i) => { const k = p.filter(x => cnt[norm(x)] < lim || p.length === 1); return (k.length ? k : p).join(' - ').replace(/^\s*(#|T|No\.?\s*)?\d{1,3}\s*[.\-–:)]\s*/i, '').replace(/^\s*(#\d{1,3}|0\d{1,2}|\d{3})\s+/, '').trim() || items[i][1] });
 }
 async function ytTitle(v, key) {
   const u = encodeURIComponent('https://www.youtube.com/watch?v=' + v);
