@@ -106,7 +106,7 @@ function parseBlocks(txt) {
 async function boot() {
   importLooked();
   status('Loading library…');
-  const [g, c, s, f] = await Promise.all(['data/games.txt', 'data/catalog.txt', 'data/series.txt', 'data/full.txt'].map(u => fetch(u).then(r => r.ok ? r.text() : '').catch(() => '')));
+  const [g, c, s, f, L] = await Promise.all(['data/games.txt', 'data/catalog.txt', 'data/series.txt', 'data/full.txt', 'data/lists.txt'].map(u => fetch(u).then(r => r.ok ? r.text() : '').catch(() => '')));
   const full = parseBlocks(f);
   const cat = parseBlocks(c); seriesTracks = parseBlocks(s);
   for (const line of g.split('\n')) {
@@ -119,8 +119,10 @@ async function boot() {
     const emb = cat[id];
     games.push({ id: String(gid), name, albums: NEW_ALBUMS[gid] || (+alb ? [+alb] : []), amIds, emb: emb ? emb.tracks : [], label: emb ? emb.label : '', note: (emb && emb.note) || NOTES[gid] || '' });
   }
+  applyLists(L);
   buildDerived(); computeLooked();
   route();
+  setTimeout(resolveLists, 1500);
   render();
   status('');
   resolveAppleIds();
@@ -136,6 +138,7 @@ function buildDerived() {
     games.push({ id: 's:' + sid + ':' + item, name: SERIES_NAME[sid](item), albums: [], amIds: [], emb: blk ? blk.tracks : [], label: blk ? blk.label : '', note: blk ? blk.note : 'No soundtrack yet', series: true, searchOnly: !blk });
   }
   for (const c of custom) games.push({ id: c.id, name: c.name, albums: [], amIds: [], emb: c.tracks, label: 'YouTube', note: 'Added by you', custom: true });
+  attachLists();
   byId = Object.fromEntries(games.map(g => [g.id, g]));
 }
 
@@ -610,6 +613,99 @@ $('#c-vars').onclick = e => {
 
 // players
 let yt = null, ytReady = false, ytWant = null;
+// ---- Official YouTube playlists, read on the device: video IDs from a hidden player, titles from oEmbed ----
+let plCache = load('tp-pl-v1', {}), plNeed = [];
+let LISTS = {};
+function applyLists(txt) {
+  let gid = null;
+  for (const line of (txt || '').split('\n')) {
+    if (line[0] === '#') { const [id, , note] = line.slice(1).split('|'); gid = id; LISTS[id] = { lists: [], note: note || '' }; continue }
+    if (line[0] === '%' && gid) LISTS[gid].lists.push(line.slice(1).split('|')[0].trim());
+  }
+  attachLists();
+}
+function attachLists() {
+  for (const gm of games) { const L = LISTS[gm.id]; if (!L) continue; if (!gm.lists) { gm.lists = L.lists; gm.ytFirst = true; gm.label = 'YouTube'; if (L.note) gm.note = L.note } fillFromLists(gm) }
+}
+const byIdRaw = id => games.find(x => x.id === id);
+function fillFromLists(gm) {
+  if (!gm.baseEmb) gm.baseEmb = gm.emb;
+  const seen = new Set(), add = [];
+  for (const pl of gm.lists) { const c = plCache[pl]; if (!c) continue; const ts = cleanTitles(c.items, gameKey(gm.name)); c.items.forEach(([v], i) => { if (!seen.has(v)) { seen.add(v); add.push({ v, title: english(ts[i]) }) } }) }
+  if (!add.length) { gm.emb = gm.baseEmb; return }
+  // The playlist replaces older single uploads of the same song; ratings move over to the playlist's copy.
+  const byKey = new Map(add.map(t => [songKey(t.title), t]));
+  const keep = [];
+  for (const t of gm.baseEmb) {
+    const m = !t.b && byKey.get(songKey(t.title));
+    if (!m) { keep.push(t); continue }
+    const ok = 'y:' + t.v + ':' + (t.s || 0), nk = 'y:' + m.v + ':0';
+    if (votes[ok] && !votes[nk]) { votes[nk] = { ...votes[ok], v: m.v, s: undefined, e: undefined, t: m.title }; delete votes[ok]; votesDirty = true }
+  }
+  gm.emb = [...keep, ...add];
+}
+const gameKey = name => norm(name.replace(/\(.*?\)/g, '').replace(/^the legend of zelda:\s*/i, ''));
+// Split an upload's title into parts and drop the parts that name the game, the uploader, track numbers or "OST".
+function titleParts(t, author, key) {
+  t = t.replace(/\s*[\(\[][^\)\]]*(soundtrack|\bost\b|original game|music|track\s*\d|switch|\bhq\b|\bhd\b)[^\)\]]*[\)\]]/ig, '');
+  t = t.replace(/^.*?\b(ost|soundtrack)\b\s*:\s*/i, '');
+  const parts = t.split(/\s+\|\s+|\s+[-–—]\s+/).map(x => x.trim()).filter(Boolean);
+  if (parts.length < 2) return parts;
+  return parts.filter(x => {
+    const n = norm(x);
+    if (!n || /^\d{1,3}$/.test(n)) return false;
+    if (key && n.includes(key)) return false;
+    if (author && n === norm(author)) return false;
+    if (/\b(soundtrack|ost)\b/i.test(x)) return false;
+    return true;
+  });
+}
+function cleanTitles(items, key) {
+  const ps = items.map(([, t, au]) => { const p = titleParts(t, au, key); return p.length ? p : [t] });
+  // A part that most titles share (an album name, say) is not the song's name.
+  const cnt = {}; for (const p of ps) for (const x of new Set(p.map(norm))) cnt[x] = (cnt[x] || 0) + 1;
+  const lim = Math.max(3, ps.length * .4);
+  return ps.map((p, i) => { const k = p.filter(x => cnt[norm(x)] < lim || p.length === 1); return (k.length ? k : p).join(' - ').replace(/^\s*\d{1,3}\s*[.\-–:)]\s*/, '').trim() || items[i][1] });
+}
+async function ytTitle(v, key) {
+  const u = encodeURIComponent('https://www.youtube.com/watch?v=' + v);
+  for (const src of ['https://www.youtube.com/oembed?format=json&url=' + u, 'https://noembed.com/embed?url=' + u]) {
+    try { const r = await fetch(src); if (!r.ok) continue; const d = await r.json(); if (d.title) return [d.title, d.author_name || ''] } catch { }
+  }
+  return null;
+}
+function playlistIds(pl) {
+  return new Promise(res => {
+    const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:-9999px;top:0;width:200px;height:200px';
+    const el = document.createElement('div'); box.appendChild(el); document.body.appendChild(box);
+    let done = false; const end = ids => { if (done) return; done = true; try { p.destroy() } catch { } box.remove(); res(ids) };
+    const p = new YT.Player(el, { width: 200, height: 200, playerVars: { listType: 'playlist', list: pl, mute: 1 }, events: { onReady: () => {
+      let n = 0; const tick = () => { let ids = null; try { ids = p.getPlaylist() } catch { } if (ids && ids.length) return end(ids); if (++n > 40) return end([]); setTimeout(tick, 300) }; tick();
+    } } });
+    setTimeout(() => end([]), 20000);
+  });
+}
+let listsBusy = false;
+async function resolveLists() {
+  if (listsBusy || !navigator.onLine) return;
+  const todo = [...new Set(games.filter(x => x.lists).flatMap(x => x.lists))].filter(pl => !plCache[pl] || Date.now() - plCache[pl].at > 7 * 864e5);
+  if (!todo.length) return;
+  listsBusy = true; ensureYT();
+  for (let i = 0; i < 100 && !(window.YT && YT.Player); i++) await new Promise(r => setTimeout(r, 200));
+  if (!(window.YT && YT.Player)) { listsBusy = false; return }
+  for (const [pi, pl] of todo.entries()) {
+    status(`Loading full soundtracks from YouTube… ${pi + 1} of ${todo.length}`);
+    const ids = await playlistIds(pl); if (!ids.length) continue;
+    const old = new Map((plCache[pl] ? plCache[pl].items : []).map(x => [x[0], x.slice(1)]));
+    const items = []; let k = 0;
+    await Promise.all([0, 1, 2, 3, 4, 5].map(async () => { while (k < ids.length) { const i = k++, v = ids[i]; const t = old.get(v) || await ytTitle(v); if (t) items[i] = [v, ...t] } }));
+    plCache[pl] = { at: Date.now(), items: items.filter(Boolean) }; save('tp-pl-v1', plCache);
+    buildDerived(); computeLooked();
+    if (view === 'games') renderList(); if (view === 'game') renderGame();
+  }
+  status(''); listsBusy = false;
+}
+window.addEventListener('online', () => setTimeout(resolveLists, 1000));
 window.onYouTubeIframeAPIReady = () => {
   yt = new YT.Player('yt', { width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, modestbranding: 1 }, events: { onReady: () => { ytReady = true; if (ytWant) ytGo(ytWant.t, ytWant.g) }, onStateChange: e => { if (e.data === 1) { unlocked = true; $('#tapplay').classList.add('hide') } } } });
   makeMini();

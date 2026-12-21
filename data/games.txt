@@ -160,3 +160,6 @@
 233|Wii Shop Channel|0|1|
 234|Mii Channel|0|1|
 235|Wii Menu|0|1|
+236|Katamari Damacy|0|0|
+237|Mario Kart World|0|0|
+238|The Legend of Zelda: Ocarina of Time (2026)|0|0|
