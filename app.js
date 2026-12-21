@@ -669,6 +669,7 @@ const gameKey = name => norm(name.replace(/\(.*?\)/g, '').replace(/^the legend o
 // Split an upload's title into parts and drop the parts that name the game, the uploader, track numbers or "OST".
 function titleParts(t, author, key) {
   t = t.replace(/\s*[\(\[][^\)\]]*(soundtrack|\bost\b|original game|music|track\s*\d|switch|\bhq\b|\bhd\b)[^\)\]]*[\)\]]/ig, '');
+  if (key) t = t.replace(/\s*[\(\[]([^\)\]]*)[\)\]]/g, (m, x) => norm(x).includes(key) ? '' : m);
   t = t.replace(/^.*?\b(ost|soundtrack)\b\s*:\s*/i, '').replace(/\s-(\d{1,3})\s+-\s/g, ' - $1 - ');
   const parts = t.split(/\s+\|\s+|\s+[-–—]\s+/).map(x => x.trim()).filter(Boolean);
   if (parts.length < 2) return parts;
