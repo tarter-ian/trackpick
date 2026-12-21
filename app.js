@@ -146,7 +146,7 @@ function buildDerived() {
 function gameAlbums(g) { return albChoice[g.id] || g.albums }
 function rawTracks(g, all = false) {
   const out = [], seen = new Set();
-  const push = t => { if (seen.has(t.key)) return; seen.add(t.key); if (!all && t.dur != null && t.dur < minLen && !votes[t.key]) return; out.push(t) };
+  const push = t => { if (seen.has(t.key) || (dead.has(t.key) && !votes[t.key])) return; seen.add(t.key); if (!all && t.dur != null && t.dur < minLen && !votes[t.key]) return; out.push(t) };
   for (const t of g.emb) {
     if (t.b) push({ key: 'b:' + t.b, src: 'bc', b: t.b, title: t.title, gid: g.id, game: g.name });
     else push({ key: 'y:' + t.v + ':' + (t.s || 0), src: 'yt', v: t.v, s: t.s, e: t.e, dur: t.e != null ? t.e - (t.s || 0) : null, title: t.title, gid: g.id, game: g.name });
@@ -615,6 +615,10 @@ $('#c-vars').onclick = e => {
 let yt = null, ytReady = false, ytWant = null;
 // ---- Official YouTube playlists, read on the device: video IDs from a hidden player, titles from oEmbed ----
 let plCache = load('tp-pl-v1', {}), plNeed = [];
+// Uploads YouTube refuses to play outside its site (a label's copyright block). They stop showing up.
+let dead = new Set(load('tp-dead', []));
+let ytCur = null, ytmCur = null;
+function markDead(t) { if (!t || dead.has(t.key)) return; dead.add(t.key); save('tp-dead', [...dead]); status('YouTube blocks this upload from playing here. Swipe on — it won’t show up again.') }
 let LISTS = {};
 function applyLists(txt) {
   let gid = null;
@@ -681,7 +685,8 @@ function playlistIds(pl) {
     const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:-9999px;top:0;width:200px;height:200px';
     const el = document.createElement('div'); box.appendChild(el); document.body.appendChild(box);
     let done = false; const end = ids => { if (done) return; done = true; try { p.destroy() } catch { } box.remove(); res(ids) };
-    const p = new YT.Player(el, { width: 200, height: 200, playerVars: { listType: 'playlist', list: pl, mute: 1 }, events: { onReady: () => {
+    let tried = false;
+    const p = new YT.Player(el, { width: 200, height: 200, playerVars: { listType: 'playlist', list: pl, mute: 1 }, events: { onError: () => { if (!tried) { tried = true; try { p.cuePlaylist({ list: pl, listType: 'playlist', index: 1 }) } catch { } } }, onReady: () => {
       let n = 0; const tick = () => { let ids = null; try { ids = p.getPlaylist() } catch { } if (ids && ids.length) return end(ids); if (++n > 40) return end([]); setTimeout(tick, 300) }; tick();
     } } });
     setTimeout(() => end([]), 20000);
@@ -690,14 +695,15 @@ function playlistIds(pl) {
 let listsBusy = false;
 async function resolveLists() {
   if (listsBusy || !navigator.onLine) return;
-  const todo = [...new Set(games.filter(x => x.lists).flatMap(x => x.lists))].filter(pl => !plCache[pl] || Date.now() - plCache[pl].at > 7 * 864e5);
+  const todo = [...new Set(games.filter(x => x.lists).flatMap(x => x.lists))].filter(pl => !plCache[pl] || Date.now() - plCache[pl].at > (plCache[pl].fail ? 864e5 : 7 * 864e5));
   if (!todo.length) return;
   listsBusy = true; ensureYT();
   for (let i = 0; i < 100 && !(window.YT && YT.Player); i++) await new Promise(r => setTimeout(r, 200));
   if (!(window.YT && YT.Player)) { listsBusy = false; return }
   for (const [pi, pl] of todo.entries()) {
     status(`Loading full soundtracks from YouTube… ${pi + 1} of ${todo.length}`);
-    const ids = await playlistIds(pl); if (!ids.length) continue;
+    const ids = await playlistIds(pl);
+    if (!ids.length) { if (!plCache[pl] || !plCache[pl].items.length) { plCache[pl] = { at: Date.now(), items: [], fail: true }; save('tp-pl-v1', plCache) } continue }
     const old = new Map((plCache[pl] ? plCache[pl].items : []).map(x => [x[0], x.slice(1)]));
     const items = []; let k = 0;
     await Promise.all([0, 1, 2, 3, 4, 5].map(async () => { while (k < ids.length) { const i = k++, v = ids[i]; const t = old.get(v) || await ytTitle(v); if (t) items[i] = [v, ...t] } }));
@@ -709,17 +715,18 @@ async function resolveLists() {
 }
 window.addEventListener('online', () => setTimeout(resolveLists, 1000));
 window.onYouTubeIframeAPIReady = () => {
-  yt = new YT.Player('yt', { width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, modestbranding: 1 }, events: { onReady: () => { ytReady = true; if (ytWant) ytGo(ytWant.t, ytWant.g) }, onStateChange: e => { if (e.data === 1) { unlocked = true; $('#tapplay').classList.add('hide') } } } });
+  yt = new YT.Player('yt', { width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, modestbranding: 1 }, events: { onReady: () => { ytReady = true; if (ytWant) ytGo(ytWant.t, ytWant.g) }, onStateChange: e => { if (e.data === 1) { unlocked = true; $('#tapplay').classList.add('hide') } }, onError: e => { if ([100, 101, 150].includes(e.data)) markDead(ytCur) } } });
   makeMini();
 };
 // The game page keeps its own player ready, so tapping ▶ can start sound right away on iPhone.
 let ytm = null, ytmReady = false, ytmWant = null;
 function makeMini() {
   if (ytm || !window.YT || !YT.Player) return;
-  ytm = new YT.Player('mini-yt', { width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, modestbranding: 1 }, events: { onReady: () => { ytmReady = true; if (ytmWant) { const w = ytmWant; ytmWant = null; ytm.loadVideoById(w) } } } });
+  ytm = new YT.Player('mini-yt', { width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, modestbranding: 1 }, events: { onReady: () => { ytmReady = true; if (ytmWant) { const w = ytmWant; ytmWant = null; ytm.loadVideoById(w) } }, onError: e => { if ([100, 101, 150].includes(e.data)) { markDead(ytmCur); $('#mini-t').textContent = 'Blocked by YouTube outside its site' } } } });
 }
 function ensureYT() { if (window.YT || document.getElementById('yt-api')) return; const s = document.createElement('script'); s.id = 'yt-api'; s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s) }
 function ytGo(t, gesture) {
+  ytCur = t;
   if (!ytReady) { ytWant = { t, g: gesture }; return }
   const o = { videoId: t.v, startSeconds: t.s || 0 }; if (t.e) o.endSeconds = t.e;
   if (gesture || unlocked) yt.loadVideoById(o); else yt.cueVideoById(o);
@@ -921,7 +928,7 @@ $('#g-list').onclick = e => {
   const p = e.target.closest('[data-play]'); if (p) miniPlay(gTracks[+p.dataset.play]);
 };
 function miniPlay(t) {
-  miniCur = t; $('#mini-pp').textContent = '❚❚'; $('#mini-pp').classList.toggle('hide', t.src === 'bc');
+  miniCur = t; ytmCur = t; $('#mini-pp').textContent = '❚❚'; $('#mini-pp').classList.toggle('hide', t.src === 'bc');
   miniAud.pause(); $('#mini').classList.remove('hide');
   $('#mini-t').textContent = t.title;
   $('#mini-ytwrap').classList.toggle('hide', t.src !== 'yt'); $('#mini-bc').innerHTML = '';
