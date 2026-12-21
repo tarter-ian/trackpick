@@ -738,7 +738,7 @@ window.onYouTubeIframeAPIReady = () => {
 let ytm = null, ytmReady = false, ytmWant = null;
 function makeMini() {
   if (ytm || !window.YT || !YT.Player) return;
-  ytm = new YT.Player('mini-yt', { width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, modestbranding: 1 }, events: { onStateChange: e => { if (e.data === 1) try { if (ytm.isMuted()) ytm.unMute() } catch { } }, onReady: () => { ytmReady = true; try { ytm.unMute(); ytm.setVolume(100) } catch { } if (ytmWant) { const w = ytmWant; ytmWant = null; ytm.loadVideoById(w) } }, onError: e => { if ([100, 101, 150].includes(e.data)) { markDead(ytmCur); $('#mini-t').textContent = 'Blocked by YouTube outside its site' } } } });
+  ytm = new YT.Player('mini-yt', { width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, modestbranding: 1 }, events: { onStateChange: e => { if (e.data === 1) try { if (ytm.isMuted()) ytm.unMute() } catch { } if (e.data === 0) qNext() }, onReady: () => { ytmReady = true; try { ytm.unMute(); ytm.setVolume(100) } catch { } if (ytmWant) { const w = ytmWant; ytmWant = null; ytm.loadVideoById(w) } }, onError: e => { if ([100, 101, 150].includes(e.data)) { markDead(ytmCur); $('#mini-t').textContent = 'Blocked by YouTube outside its site'; if (mq.length) setTimeout(qNext, 1500) } } } });
 }
 function ensureYT() { if (window.YT || document.getElementById('yt-api')) return; const s = document.createElement('script'); s.id = 'yt-api'; s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s) }
 function ytGo(t, gesture) {
@@ -897,11 +897,22 @@ function renderPlaylist() {
   const loved = all.filter(v => v.r === 'love').length;
   $('#pl-review').disabled = !(all.length - loved);
   $('#pl-sum').textContent = all.length ? `${all.length} tracks · ${loved} loved · ${all.length - loved} liked` : 'Nothing here yet. Swipe right or up on tracks you like.';
+  plOrder = [];
   const groups = {};
   for (const [k, v] of picks()) (groups[v.g] = groups[v.g] || []).push([k, v]);
-  $('#pl-list').innerHTML = Object.keys(groups).sort().map(g => `<div class="pgroup"><h3>${esc(g)}</h3>${groups[g].sort((a, b) => (b[1].r === 'love') - (a[1].r === 'love')).map(([k, v]) => `<div class="ptrack"><span class="${v.r === 'love' ? 'star' : 'muted'}">${v.r === 'love' ? '★' : '♥'}</span><span class="t">${esc(v.t)}${v.a ? ' <span class="muted">· ' + esc(v.a) + '</span>' : ''}</span>${vlink(v) ? `<a href="${esc(vlink(v))}" target="_blank" rel="noopener">Open</a>` : ''}<button class="x" data-k="${esc(k)}" aria-label="Remove ${esc(v.t)}">×</button></div>`).join('')}</div>`).join('');
+  $('#pl-list').innerHTML = Object.keys(groups).sort().map(g => `<div class="pgroup"><h3>${esc(g)}</h3>${groups[g].sort((a, b) => (b[1].r === 'love') - (a[1].r === 'love')).map(([k, v]) => `<div class="ptrack">${playable(v) ? `<button class="plp" data-pi="${plOrder.push(k) - 1}" aria-label="Play ${esc(v.t)}">▶</button>` : ''}<span class="${v.r === 'love' ? 'star' : 'muted'}">${v.r === 'love' ? '★' : '♥'}</span><span class="t">${esc(v.t)}${v.a ? ' <span class="muted">· ' + esc(v.a) + '</span>' : ''}</span>${vlink(v) ? `<a href="${esc(vlink(v))}" target="_blank" rel="noopener">Open</a>` : ''}<button class="x" data-k="${esc(k)}" aria-label="Remove ${esc(v.t)}">×</button></div>`).join('')}</div>`).join('');
+  const ids = [...new Set(plOrder.map(k => votes[k]).filter(v => v.src === 'yt').map(v => v.v))], parts = [];
+  for (let i = 0; i < ids.length; i += 50) parts.push(ids.slice(i, i + 50));
+  $('#pl-yt').innerHTML = parts.map((p, i) => `<a class="btn sm" target="_blank" rel="noopener" href="https://www.youtube.com/watch_videos?video_ids=${p.join(',')}">Open on YouTube${parts.length > 1 ? ` (${i * 50 + 1}–${i * 50 + p.length})` : ''}</a>`).join('');
+  $('#pl-play').disabled = $('#pl-shuf').disabled = !plOrder.length;
 }
-$('#pl-list').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; delete votes[b.dataset.k]; save('tp-votes', votes); renderPlaylist(); renderCount() };
+let plOrder = [];
+const playable = v => v.src === 'yt' || v.src === 'bc' || (v.src === 'am' && v.p);
+const voteTrack = k => { const v = votes[k]; return { key: k, src: v.src, v: v.v, s: v.s, e: v.e, b: v.b, p: v.p, title: v.t, game: v.g } };
+function plStart(keys, i = 0) { mq = keys.map(voteTrack); qPlay(i) }
+$('#pl-play').onclick = () => plStart(plOrder);
+$('#pl-shuf').onclick = () => { const a = [...plOrder]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[a[i], a[j]] = [a[j], a[i]] } plStart(a) };
+$('#pl-list').onclick = e => { const pb = e.target.closest('[data-pi]'); if (pb) { plStart(plOrder, +pb.dataset.pi); return } const b = e.target.closest('[data-k]'); if (!b) return; delete votes[b.dataset.k]; save('tp-votes', votes); renderPlaylist(); renderCount() };
 $('#pl-review').onclick = () => {
   for (const v of Object.values(votes)) delete v.rv;
   save('tp-votes', votes); scope = 'liked'; save('tp-scope', scope); location.hash = 'swipe';
@@ -943,10 +954,13 @@ $('#g-list').onclick = e => {
   }
   const p = e.target.closest('[data-play]'); if (p) miniPlay(gTracks[+p.dataset.play]);
 };
-function miniPlay(t) {
+let mq = [], mi = -1;
+function miniPlay(t, fromQ) {
+  if (!fromQ) { mq = []; mi = -1 }
+  $('#mini-nx').classList.toggle('hide', !mq.length);
   miniCur = t; ytmCur = t; $('#mini-pp').textContent = '❚❚'; $('#mini-pp').classList.toggle('hide', t.src === 'bc');
   miniAud.pause(); $('#mini').classList.remove('hide');
-  $('#mini-t').textContent = t.title;
+  $('#mini-t').innerHTML = esc(t.title) + (mq.length ? `<small>${esc(t.game || '')} · ${mi + 1} of ${mq.length}</small>` : '');
   $('#mini-ytwrap').classList.toggle('hide', t.src !== 'yt'); $('#mini-bc').innerHTML = '';
   $('#mini-media').classList.toggle('hide', t.src === 'am');
   if (t.src !== 'yt') { try { ytm && ytmReady && ytm.pauseVideo() } catch { } }
@@ -954,7 +968,11 @@ function miniPlay(t) {
   else if (t.src === 'bc') $('#mini-bc').innerHTML = `<iframe title="Bandcamp player" src="https://bandcamp.com/EmbeddedPlayer/track=${encodeURIComponent(t.b)}/size=small/bgcol=1a1c26/linkcol=5fe0b0/transparent=true/"></iframe>`;
   else if (t.p) { miniAud.src = t.p; miniAud.play().catch(() => { }) }
 }
-function miniStop() { miniAud.pause(); try { ytm && ytmReady && ytm.pauseVideo() } catch { } $('#mini-bc').innerHTML = ''; $('#mini').classList.add('hide') }
+function qPlay(i) { if (i < 0 || i >= mq.length) return; mi = i; miniPlay(mq[i], true) }
+function qNext() { if (mq.length && mi < mq.length - 1) qPlay(mi + 1) }
+miniAud.addEventListener('ended', qNext);
+$('#mini-nx').onclick = qNext;
+function miniStop() { mq = []; mi = -1; miniAud.pause(); try { ytm && ytmReady && ytm.pauseVideo() } catch { } $('#mini-bc').innerHTML = ''; $('#mini').classList.add('hide') }
 $('#mini-x').onclick = miniStop;
 let miniCur = null;
 $('#mini-pp').onclick = () => {
@@ -968,8 +986,8 @@ $('#mini-pp').onclick = () => {
 // ---------- routing ----------
 let view = 'games';
 function route() {
-  const h = location.hash.slice(1); view = ['swipe', 'playlist', 'series', 'game'].includes(h) ? h : 'games';
-  if (view !== 'game') miniStop();
+  const h = location.hash.slice(1), was = view; view = ['swipe', 'playlist', 'series', 'game'].includes(h) ? h : 'games';
+  if (view !== was || !['game', 'playlist'].includes(view)) miniStop();
   for (const v of ['games', 'swipe', 'playlist', 'series', 'game']) $('#v-' + v).classList.toggle('hide', v !== view);
   for (const v of ['games', 'swipe', 'playlist']) $('#nav-' + v).classList.toggle('on', v === view);
   if (view !== 'swipe') stopAll();

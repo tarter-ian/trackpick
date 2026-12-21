@@ -45,6 +45,7 @@ nav a.on{background:#243a35;color:var(--mint)}
 </div></header>
 
 <main>
+<div class="mini hide" id="mini"><div id="mini-media"><div id="mini-ytwrap" style="width:100%;height:100%"><div id="mini-yt"></div></div><div id="mini-bc" style="position:absolute;inset:0"></div></div><div id="mini-t"></div><button class="btn" id="mini-pp" aria-label="Play or pause" style="width:52px;font-size:20px">❚❚</button><button class="btn hide" id="mini-nx" aria-label="Next song" style="width:52px;font-size:18px">⏭</button><button class="btn sm" id="mini-x" aria-label="Close player">✕</button></div>
 
 <style>
 .hero{position:relative;margin:20px 0;border-radius:18px;overflow:hidden;border:1px solid var(--line);min-height:230px;display:flex;align-items:center}
@@ -196,6 +197,8 @@ nav a.on{background:#243a35;color:var(--mint)}
   <div class="tabs" id="pl-tabs"><button data-f="all" class="on">All</button><button data-f="love">★ Loved</button><button data-f="like">♥ Liked</button></div>
   <div class="row"><button class="btn sm go" id="pl-review">♥ Swipe liked songs</button><button class="btn sm" id="pl-copy">Copy as text</button></div>
  </div>
+ <div class="row" style="margin-top:10px"><button class="btn go" id="pl-play">▶ Play all</button><button class="btn" id="pl-shuf">🔀 Shuffle</button></div>
+ <div id="pl-yt"></div>
  <div id="pl-list"></div>
  <div class="foot">Picks are saved in this browser.</div>
 </section>
@@ -213,17 +216,19 @@ nav a.on{background:#243a35;color:var(--mint)}
 .rb{display:flex;gap:4px;flex:none}
 .rb button{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--mute);font-size:17px}
 .rb .on.love{background:var(--gold);color:#2b2200;border-color:var(--gold)}.rb .on.like{background:var(--mint);color:var(--mint-ink);border-color:var(--mint)}.rb .on.skip{background:#3a2328;color:var(--red);border-color:#5a3038}
-.mini{position:sticky;top:64px;z-index:15;background:rgba(18,19,26,.97);border:1px solid var(--line);border-radius:14px;padding:8px;margin:12px 0 0;display:flex;gap:10px;align-items:center}
+.mini{position:sticky;top:64px;z-index:15;width:calc(100% - 32px);max-width:868px;box-sizing:border-box;margin-left:auto!important;margin-right:auto!important;background:rgba(18,19,26,.97);border:1px solid var(--line);border-radius:14px;padding:8px;margin:12px 0 0;display:flex;gap:10px;align-items:center}
 .mini #mini-media{position:relative;width:160px;height:90px;flex:none;border-radius:8px;overflow:hidden;background:#000}
 .mini #mini-bc:empty{display:none}
 .mini iframe{width:100%;height:100%;border:0}
-.mini #mini-t{flex:1;font-weight:700}
+.mini #mini-t{flex:1;font-weight:700;min-width:0}
+.mini #mini-t small{display:block;font-weight:400;color:var(--mute)}
+.ptrack .plp{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--mint);flex:none}
+#pl-yt{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 </style>
 <section id="v-game" class="wrap gpage hide" style="padding-bottom:40px">
  <a class="link" href="#games" style="display:inline-block;margin-top:14px">‹ Games</a>
  <h2 id="g-title"></h2>
  <div class="muted" id="g-sum"></div>
- <div class="mini hide" id="mini"><div id="mini-media"><div id="mini-ytwrap" style="width:100%;height:100%"><div id="mini-yt"></div></div><div id="mini-bc" style="position:absolute;inset:0"></div></div><div id="mini-t"></div><button class="btn" id="mini-pp" aria-label="Play or pause" style="width:52px;font-size:20px">❚❚</button><button class="btn sm" id="mini-x" aria-label="Close player">✕</button></div>
  <div class="gtools"><input id="gq" type="search" placeholder="Search songs" aria-label="Search songs"><select id="gf" aria-label="Show"><option value="all">All songs</option><option value="unrated">Unrated</option><option value="picked">Liked and loved</option><option value="looked">Looked up on YouTube</option></select></div>
  <div id="g-list"></div>
 </section>
@@ -262,6 +267,6 @@ dialog .row{margin-top:16px;justify-content:flex-end}
 </style>
 <dialog id="dlg"><form method="dialog" id="dlg-form"></form></dialog>
 
-<script src="app.js?v=29"></script>
+<script src="app.js?v=30"></script>
 </body>
 </html>
