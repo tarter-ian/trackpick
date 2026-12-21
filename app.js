@@ -41,6 +41,43 @@ let albCache = load('tp-alb-v1', {});       // albumId -> [trackIds]
 let albChoice = load('tp-alb-choice', {});  // gameId -> [albumIds] picked by hand
 let games = [], byId = {}, seriesTracks = {};
 let history = [], votesDirty = false, fySince = 0;
+// Songs and games you've looked up on YouTube (imported from your watch history with a #lu= link).
+let looked = load('tp-lookedup', { m: {} });
+let lookedKeys = new Set(), lookedGames = new Set();
+function importLooked() {
+  const h = location.hash; if (!h.startsWith('#lu=')) return false;
+  try {
+    const b = h.slice(4).replace(/-/g, '+').replace(/_/g, '/');
+    const d = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b + '==='.slice((b.length + 3) % 4)), c => c.charCodeAt(0))));
+    const m = looked.m || {}; let n = 0;
+    for (const [gid, ts] of Object.entries(d)) { m[gid] = [...new Set([...(m[gid] || []), ...ts])]; n += ts.length }
+    looked = { m, at: Date.now() }; save('tp-lookedup', looked);
+    setTimeout(() => status(`Imported ${n} YouTube videos from your history. Matching songs get a 👀 tag.`), 400);
+  } catch { setTimeout(() => status('That import link didn’t work.'), 400) }
+  location.replace('#games'); return true;
+}
+// Match the imported history titles against song titles. Runs again when Apple albums finish loading.
+// Each entry is "1" (music video) or "0" (other video) plus the title with the game's name taken out.
+const LU_JUNK = /\b(ost|official|soundtrack|music|bgm|extended|hq|hd|1080p|full|original|game|video game|vgm|theme|track|\d+)\b/g;
+const LU_VER = /\b(version|ver|alternate|alt|beta|mix|live|steam|in|chapter|looped|normal|lineup)\b/g;
+const sq = s => s.replace(/\s+/g, ' ').trim();
+function computeLooked() {
+  lookedKeys = new Set(); lookedGames = new Set();
+  for (const [gid, es] of Object.entries(looked.m || {})) {
+    const g = byId[gid]; if (!g) continue;
+    if (es.some(e => e[0] === '1')) lookedGames.add(gid);
+    const hs = es.map(e => [e[0] === '1', ' ' + e.slice(1) + ' ', sq(e.slice(1).replace(LU_VER, ' '))]);
+    const ks = tracksOf(g).flatMap(t => t.vars || [t]).map(v => [v, sq(songKey(v.title).replace(LU_JUNK, ' '))]).filter(([, k]) => k.length >= 4);
+    // For each video keep only the longest song title it matches, so "Autumn Mountain Battle" doesn't also mark "Autumn Mountain".
+    for (const [mus, r, bare] of hs) {
+      const hit = ks.filter(([, k]) => bare === k || (mus && r.includes(' ' + k + ' ') && (k.includes(' ') || bare.split(' ').length <= 2)));
+      const best = Math.max(0, ...hit.map(([, k]) => k.length));
+      for (const [v, k] of hit) if (k.length === best) lookedKeys.add(v.key);
+    }
+  }
+}
+window.tpLooked = () => [lookedKeys.size, [...lookedGames].join(','), games.flatMap(g => tracksOf(g).flatMap(t => t.vars || [t])).filter(t => lookedKeys.has(t.key)).map(t => t.game + ' — ' + t.title).join(' | ')];
+const isLooked = t => t.vars ? t.vars.some(v => lookedKeys.has(v.key)) : lookedKeys.has(t.key);
 let minLen = load('tp-minlen', 30);          // seconds; tracks known to be shorter are left out
 
 // ---------- parse data files ----------
@@ -67,6 +104,7 @@ function parseBlocks(txt) {
 }
 
 async function boot() {
+  importLooked();
   status('Loading library…');
   const [g, c, s, f] = await Promise.all(['data/games.txt', 'data/catalog.txt', 'data/series.txt', 'data/full.txt'].map(u => fetch(u).then(r => r.ok ? r.text() : '').catch(() => '')));
   const full = parseBlocks(f);
@@ -81,7 +119,7 @@ async function boot() {
     const emb = cat[id];
     games.push({ id: String(gid), name, albums: NEW_ALBUMS[gid] || (+alb ? [+alb] : []), amIds, emb: emb ? emb.tracks : [], label: emb ? emb.label : '', note: (emb && emb.note) || NOTES[gid] || '' });
   }
-  buildDerived();
+  buildDerived(); computeLooked();
   route();
   render();
   status('');
@@ -225,7 +263,7 @@ async function loadAllAlbums() {
     await loadGame(g, true);
   }
   status('');
-  addLengths();
+  addLengths(); computeLooked();
 }
 // Apple sometimes retires an album ID. Find the album again by name.
 async function replaceAlbum(g, dead) {
@@ -424,8 +462,8 @@ const rnd = k => order[k] ?? (order[k] = Math.random());
 function renderScope() {
   const opts = games.filter(g => !hidden.has(g.id)).map(g => [g, stats(g)]).filter(([, s]) => s.left).sort((a, b) => a[0].name.localeCompare(b[0].name));
   const liked = Object.values(votes).filter(v => v.r === 'like').length;
-  if (scope !== 'all' && scope !== 'foryou' && !(scope === 'liked' && liked) && !opts.some(([g]) => g.id === scope)) scope = 'all';
-  $('#scope').innerHTML = `<option value="all">All games, shuffled</option><option value="foryou" ${scope === 'foryou' ? 'selected' : ''}>✨ For you, based on your likes</option>` + (liked ? `<option value="liked" ${scope === 'liked' ? 'selected' : ''}>♥ Liked songs: pick your loves</option>` : '') + opts.map(([g, s]) => `<option value="${esc(g.id)}" ${g.id === scope ? 'selected' : ''}>${esc(g.name)} · ${s.left} left</option>`).join('');
+  if (scope !== 'all' && scope !== 'foryou' && !(scope === 'looked' && lookedKeys.size) && !(scope === 'liked' && liked) && !opts.some(([g]) => g.id === scope)) scope = 'all';
+  $('#scope').innerHTML = `<option value="all">All games, shuffled</option><option value="foryou" ${scope === 'foryou' ? 'selected' : ''}>✨ For you, based on your likes</option>` + (lookedKeys.size ? `<option value="looked" ${scope === 'looked' ? 'selected' : ''}>👀 Songs you’ve looked up</option>` : '') + (liked ? `<option value="liked" ${scope === 'liked' ? 'selected' : ''}>♥ Liked songs: pick your loves</option>` : '') + opts.map(([g, s]) => `<option value="${esc(g.id)}" ${g.id === scope ? 'selected' : ''}>${esc(g.name)} · ${s.left} left</option>`).join('');
 }
 $('#minlen').value = String(minLen);
 $('#hidealt').checked = hideAlt;
@@ -498,6 +536,7 @@ function scoreTrack(t, P) {
   // Era: a small nudge toward the release years you like.
   const d = decade(gameMeta(t.gid).year), e = d && P.era[d];
   if (e && e.n >= 4) { const aff = (e.up + P.base * 3) / (e.n + 3) - P.base; sc += aff; if (!why && aff > .2) why = 'You like soundtracks from around ' + d }
+  if (isLooked(t)) { sc += 1.2; why = 'You’ve looked this up on YouTube' } else if (lookedGames.has(t.gid)) { sc += .4; if (!g) why = why || 'You’ve looked up music from ' + t.game }
   if (!g) why = why || 'A game you haven’t tried yet';
   t.why = why; return sc + Math.random() * .5;
 }
@@ -528,6 +567,7 @@ function shuffleWeighted() {
   queue.sort((a, b) => key(a) - key(b));
 }
 function buildQueue() {
+  if (scope === 'looked') { queue = games.filter(g => !hidden.has(g.id)).flatMap(tracksOf).filter(t => !rated(t) && isLooked(t)).sort((a, b) => rnd(a.key) - rnd(b.key)); return }
   if (scope === 'foryou') { queue = forYouQueue(games.filter(g => !hidden.has(g.id)).flatMap(tracksOf).filter(t => !rated(t))); return }
   if (scope === 'liked') { queue = Object.entries(votes).filter(([, v]) => v.r === 'like' && !v.rv).map(([k, v]) => fromVote(k, v)).sort((a, b) => rnd(a.key) - rnd(b.key)); return }
   const gs = scope === 'all' ? games.filter(g => !hidden.has(g.id)) : [byId[scope]].filter(Boolean);
@@ -545,7 +585,7 @@ function show(gesture) {
   if (nxt) { $('#card-back img').src = art(nxt); $('#card-back .ttl').textContent = nxt.title; $('#card-back .sub').textContent = nxt.game }
   if (!cur) {
     stopAll();
-    $('#empty').innerHTML = scope === 'foryou' ? 'You’ve rated everything. Impressive.<br><a href="#playlist">See your playlist</a>' : scope === 'liked' ? 'You’ve been through all your liked songs.<br><a href="#playlist">See your playlist</a>' : scope === 'all' ? 'You’ve rated every loaded track.<br><a href="#games">Back to your games</a>' : 'That’s every track for this game.<br><button class="link" id="to-all">Swipe all games</button>';
+    $('#empty').innerHTML = scope === 'looked' ? 'You’ve rated every song you looked up.<br><button class="link" id="to-all">Swipe all games</button>' : scope === 'foryou' ? 'You’ve rated everything. Impressive.<br><a href="#playlist">See your playlist</a>' : scope === 'liked' ? 'You’ve been through all your liked songs.<br><a href="#playlist">See your playlist</a>' : scope === 'all' ? 'You’ve rated every loaded track.<br><a href="#games">Back to your games</a>' : 'That’s every track for this game.<br><button class="link" id="to-all">Swipe all games</button>';
     const ta = $('#to-all'); if (ta) ta.onclick = () => { scope = 'all'; save('tp-scope', scope); renderScope(); buildQueue(); show(true) };
     $('#prog').textContent = ''; return;
   }
@@ -555,8 +595,8 @@ function show(gesture) {
   $('#c-vars').innerHTML = cur.vars ? cur.vars.map((v, i) => `<button class="vchip ${i === cur.vi ? 'on' : ''}" data-vi="${i}">${esc(v.vname)}</button>`).join('') : '';
   $('#c-hide').classList.toggle('hide', scope === 'liked');
   const len = a.dur != null ? fmt(a.dur) : '';
-  $('#c-tags').innerHTML = `<span class="tag">${srcName(a)}</span>${len ? `<span class="tag">${len}</span>` : ''}${scope === 'foryou' && cur.why ? `<div style="color:var(--gold);font-size:14px;margin-top:4px">✨ ${esc(cur.why)}</div>` : ''}`;
-  $('#prog').textContent = scope === 'liked' ? queue.length + (queue.length === 1 ? ' liked song' : ' liked songs') + ' left · ↑ love · → keep liked · ← remove' : queue.length + ' left' + (scope === 'all' || scope === 'foryou' ? ' across your games' : ' in ' + cur.game);
+  $('#c-tags').innerHTML = `<span class="tag">${srcName(a)}</span>${len ? `<span class="tag">${len}</span>` : ''}${isLooked(cur) ? '<span class="tag" style="color:var(--mint);border-color:var(--mint)">👀 You’ve looked this up</span>' : ''}${scope === 'foryou' && cur.why ? `<div style="color:var(--gold);font-size:14px;margin-top:4px">✨ ${esc(cur.why)}</div>` : ''}`;
+  $('#prog').textContent = scope === 'liked' ? queue.length + (queue.length === 1 ? ' liked song' : ' liked songs') + ' left · ↑ love · → keep liked · ← remove' : queue.length + ' left' + (scope === 'all' || scope === 'foryou' || scope === 'looked' ? ' across your games' : ' in ' + cur.game);
   play(a, gesture);
 }
 $('#c-vars').onclick = e => {
@@ -766,9 +806,9 @@ function renderGame() {
   $('#g-list').innerHTML = gTracks.map((t, i) => {
     const r = votes[t.key] && votes[t.key].r;
     if (q && !t.title.toLowerCase().includes(q)) return '';
-    if (f === 'unrated' && r) return ''; if (f === 'picked' && !(r === 'like' || r === 'love')) return '';
+    if (f === 'unrated' && r) return ''; if (f === 'picked' && !(r === 'like' || r === 'love')) return ''; if (f === 'looked' && !lookedKeys.has(t.key)) return '';
     const short = t.dur != null && t.dur < minLen;
-    return `<div class="song${r === 'skip' ? ' sk' : ''}"><button class="play" data-play="${i}" aria-label="Play ${esc(t.title)}">▶</button><div class="st" data-play="${i}"><div>${esc(t.title)}</div><div class="muted" style="font-size:13px">${t.dur != null ? fmt(t.dur) : ''}${short ? ' · short' : ''}${t.src === 'am' ? ' · Apple preview' : t.src === 'bc' ? ' · Bandcamp' : ''}</div></div>
+    return `<div class="song${r === 'skip' ? ' sk' : ''}"><button class="play" data-play="${i}" aria-label="Play ${esc(t.title)}">▶</button><div class="st" data-play="${i}"><div>${esc(t.title)}</div><div class="muted" style="font-size:13px">${t.dur != null ? fmt(t.dur) : ''}${short ? ' · short' : ''}${t.src === 'am' ? ' · Apple preview' : t.src === 'bc' ? ' · Bandcamp' : ''}${lookedKeys.has(t.key) ? ' · <span style="color:var(--mint)">👀 looked up</span>' : ''}</div></div>
       <div class="rb"><button data-r="love" data-i="${i}" class="${r === 'love' ? 'on love' : ''}" aria-label="Love">★</button><button data-r="like" data-i="${i}" class="${r === 'like' ? 'on like' : ''}" aria-label="Like">♥</button><button data-r="skip" data-i="${i}" class="${r === 'skip' ? 'on skip' : ''}" aria-label="Skip">✕</button></div></div>`;
   }).join('') || '<p class="muted">No songs match.</p>';
 }
