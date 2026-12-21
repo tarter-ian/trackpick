@@ -901,9 +901,11 @@ function renderPlaylist() {
   const groups = {};
   for (const [k, v] of picks()) (groups[v.g] = groups[v.g] || []).push([k, v]);
   $('#pl-list').innerHTML = Object.keys(groups).sort().map(g => `<div class="pgroup"><h3>${esc(g)}</h3>${groups[g].sort((a, b) => (b[1].r === 'love') - (a[1].r === 'love')).map(([k, v]) => `<div class="ptrack">${playable(v) ? `<button class="plp" data-pi="${plOrder.push(k) - 1}" aria-label="Play ${esc(v.t)}">▶</button>` : ''}<span class="${v.r === 'love' ? 'star' : 'muted'}">${v.r === 'love' ? '★' : '♥'}</span><span class="t">${esc(v.t)}${v.a ? ' <span class="muted">· ' + esc(v.a) + '</span>' : ''}</span>${vlink(v) ? `<a href="${esc(vlink(v))}" target="_blank" rel="noopener">Open</a>` : ''}<button class="x" data-k="${esc(k)}" aria-label="Remove ${esc(v.t)}">×</button></div>`).join('')}</div>`).join('');
-  const ids = [...new Set(plOrder.map(k => votes[k]).filter(v => v.src === 'yt').map(v => v.v))], parts = [];
+  // Songs cut from a longer video (start/end times) would play the whole video on YouTube, so they stay in-app only.
+  const ytv = plOrder.map(k => votes[k]).filter(v => v.src === 'yt'), cut = ytv.filter(v => v.s || v.e).length;
+  const ids = [...new Set(ytv.filter(v => !v.s && !v.e).map(v => v.v))], parts = [];
   for (let i = 0; i < ids.length; i += 50) parts.push(ids.slice(i, i + 50));
-  $('#pl-yt').innerHTML = parts.map((p, i) => `<a class="btn sm" target="_blank" rel="noopener" href="https://www.youtube.com/watch_videos?video_ids=${p.join(',')}">Open on YouTube${parts.length > 1 ? ` (${i * 50 + 1}–${i * 50 + p.length})` : ''}</a>`).join('');
+  $('#pl-yt').innerHTML = parts.map((p, i) => `<a class="btn sm" target="_blank" rel="noopener" href="https://www.youtube.com/watch_videos?video_ids=${p.join(',')}">Open on YouTube${parts.length > 1 ? ` (${i * 50 + 1}–${i * 50 + p.length})` : ''}</a>`).join('') + (cut && ids.length ? `<span class="muted" style="font-size:13px;align-self:center">${cut} song${cut > 1 ? 's are' : ' is'} part of a longer video, so ${cut > 1 ? 'they play' : 'it plays'} here only</span>` : '');
   $('#pl-play').disabled = $('#pl-shuf').disabled = !plOrder.length;
 }
 let plOrder = [];
