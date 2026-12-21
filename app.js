@@ -702,7 +702,7 @@ function playlistIds(pl) {
     const el = document.createElement('div'); box.appendChild(el); document.body.appendChild(box);
     let done = false; const end = ids => { if (done) return; done = true; try { p.destroy() } catch { } box.remove(); res(ids) };
     let tried = false;
-    const p = new YT.Player(el, { width: 200, height: 200, playerVars: { listType: 'playlist', list: pl, mute: 1 }, events: { onError: () => { if (!tried) { tried = true; try { p.cuePlaylist({ list: pl, listType: 'playlist', index: 1 }) } catch { } } }, onReady: () => {
+    const p = new YT.Player(el, { width: 200, height: 200, playerVars: { listType: 'playlist', list: pl }, events: { onError: () => { if (!tried) { tried = true; try { p.cuePlaylist({ list: pl, listType: 'playlist', index: 1 }) } catch { } } }, onReady: () => {
       let n = 0; const tick = () => { let ids = null; try { ids = p.getPlaylist() } catch { } if (ids && ids.length) return end(ids); if (++n > 40) return end([]); setTimeout(tick, 300) }; tick();
     } } });
     setTimeout(() => end([]), 20000);
@@ -731,18 +731,18 @@ async function resolveLists() {
 }
 window.addEventListener('online', () => setTimeout(resolveLists, 1000));
 window.onYouTubeIframeAPIReady = () => {
-  yt = new YT.Player('yt', { width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, modestbranding: 1 }, events: { onReady: () => { ytReady = true; if (ytWant) ytGo(ytWant.t, ytWant.g) }, onStateChange: e => { if (e.data === 1) { unlocked = true; $('#tapplay').classList.add('hide') } }, onError: e => { if ([100, 101, 150].includes(e.data)) markDead(ytCur) } } });
+  yt = new YT.Player('yt', { width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, modestbranding: 1 }, events: { onReady: () => { ytReady = true; try { yt.unMute(); yt.setVolume(100) } catch { } if (ytWant) ytGo(ytWant.t, ytWant.g) }, onStateChange: e => { if (e.data === 1) { try { if (yt.isMuted()) yt.unMute() } catch { } unlocked = true; $('#tapplay').classList.add('hide') } }, onError: e => { if ([100, 101, 150].includes(e.data)) markDead(ytCur) } } });
   makeMini();
 };
 // The game page keeps its own player ready, so tapping ▶ can start sound right away on iPhone.
 let ytm = null, ytmReady = false, ytmWant = null;
 function makeMini() {
   if (ytm || !window.YT || !YT.Player) return;
-  ytm = new YT.Player('mini-yt', { width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, modestbranding: 1 }, events: { onReady: () => { ytmReady = true; if (ytmWant) { const w = ytmWant; ytmWant = null; ytm.loadVideoById(w) } }, onError: e => { if ([100, 101, 150].includes(e.data)) { markDead(ytmCur); $('#mini-t').textContent = 'Blocked by YouTube outside its site' } } } });
+  ytm = new YT.Player('mini-yt', { width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, modestbranding: 1 }, events: { onStateChange: e => { if (e.data === 1) try { if (ytm.isMuted()) ytm.unMute() } catch { } }, onReady: () => { ytmReady = true; try { ytm.unMute(); ytm.setVolume(100) } catch { } if (ytmWant) { const w = ytmWant; ytmWant = null; ytm.loadVideoById(w) } }, onError: e => { if ([100, 101, 150].includes(e.data)) { markDead(ytmCur); $('#mini-t').textContent = 'Blocked by YouTube outside its site' } } } });
 }
 function ensureYT() { if (window.YT || document.getElementById('yt-api')) return; const s = document.createElement('script'); s.id = 'yt-api'; s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s) }
 function ytGo(t, gesture) {
-  ytCur = t;
+  ytCur = t; try { yt.unMute() } catch { }
   if (!ytReady) { ytWant = { t, g: gesture }; return }
   const o = { videoId: t.v, startSeconds: t.s || 0 }; if (t.e) o.endSeconds = t.e;
   if (gesture || unlocked) yt.loadVideoById(o); else yt.cueVideoById(o);
@@ -950,7 +950,7 @@ function miniPlay(t) {
   $('#mini-ytwrap').classList.toggle('hide', t.src !== 'yt'); $('#mini-bc').innerHTML = '';
   $('#mini-media').classList.toggle('hide', t.src === 'am');
   if (t.src !== 'yt') { try { ytm && ytmReady && ytm.pauseVideo() } catch { } }
-  if (t.src === 'yt') { const o = { videoId: t.v, startSeconds: t.s || 0 }; if (t.e) o.endSeconds = t.e; if (ytmReady) ytm.loadVideoById(o); else { ytmWant = o; ensureYT(); makeMini() } }
+  if (t.src === 'yt') { const o = { videoId: t.v, startSeconds: t.s || 0 }; if (t.e) o.endSeconds = t.e; if (ytmReady) { try { ytm.unMute() } catch { } ytm.loadVideoById(o) } else { ytmWant = o; ensureYT(); makeMini() } }
   else if (t.src === 'bc') $('#mini-bc').innerHTML = `<iframe title="Bandcamp player" src="https://bandcamp.com/EmbeddedPlayer/track=${encodeURIComponent(t.b)}/size=small/bgcol=1a1c26/linkcol=5fe0b0/transparent=true/"></iframe>`;
   else if (t.p) { miniAud.src = t.p; miniAud.play().catch(() => { }) }
 }
