@@ -556,17 +556,92 @@ function scoreTrack(t, P) {
   if (!g) why = why || 'A game you haven’t tried yet';
   t.why = why; return sc + Math.random() * .5;
 }
-function forYouQueue(pool) {
-  const P = tasteProfile(), like = skipIndex();
-  const scored = pool.map(t => [scoreTrack(t, P) - .7 * like(t), t]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
-  // Spread games out: never the same game within 5 cards, and mix in untried games now and then.
-  const out = [], recent = [], left = scored.slice();
-  while (left.length && out.length < 400) {
-    let i = left.findIndex(t => !recent.includes(t.gid));
-    if (out.length % 6 === 5) { const j = left.findIndex(t => !P.byGame[t.gid] && !recent.includes(t.gid)); if (j >= 0) i = j }
-    if (i < 0) i = 0;
-    const t = left.splice(i, 1)[0]; out.push(t); recent.push(t.gid); if (recent.length > 5) recent.shift();
+// ---------- moods: six kinds of music, guessed from each song's title and its game's style ----------
+const MOODS = [
+  ['explore', 'Warm, bittersweet exploration music'],
+  ['uplift', 'Big, uplifting adventure melodies'],
+  ['jazz', 'Laid-back, jazzy grooves'],
+  ['quirky', 'Playful, high-energy tracks'],
+  ['retro', 'Nostalgic chiptune and synth melodies'],
+  ['intimate', 'Quiet, emotional and mysterious pieces'],
+];
+// Each game's overall style, 0–3 per mood: explore, uplift, jazz, quirky, retro, intimate.
+const GAME_STYLE = Object.fromEntries(`0:1 0 1 1 1 3;1:2 2 2 3 1 1;2:2 0 1 1 0 2;3:3 1 1 1 1 2;4:0 1 1 3 2 1;5:1 0 2 2 1 3;6:1 0 2 2 2 1;7:2 0 1 0 0 3;8:2 1 0 2 3 2;9:1 2 0 2 3 2;10:1 1 1 3 3 3;11:1 0 2 1 0 3;12:1 1 2 2 0 1;13:2 3 1 2 1 1;14:3 0 1 0 0 3;15:1 0 3 3 1 2;16:0 2 0 3 0 1;17:1 2 0 3 0 2;18:0 1 1 3 0 0;19:0 1 0 1 3 2;20:1 0 3 3 0 0;21:1 0 1 1 3 1;22:2 3 1 2 0 2;23:0 0 2 3 2 0;24:0 0 1 3 0 1;25:2 1 1 3 2 3;26:2 1 0 1 2 3;27:0 0 0 1 2 2;28:1 1 3 2 1 2;29:1 0 0 1 3 2;30:1 1 0 2 3 1;31:2 2 1 3 0 0;32:2 1 1 2 0 0;33:1 1 0 2 0 2;34:0 0 0 2 3 0;35:3 3 0 1 0 2;36:1 1 1 2 3 0;37:2 2 1 3 2 2;38:1 0 1 0 0 1;39:2 1 0 0 0 3;40:1 0 1 0 0 3;41:1 0 2 1 0 2;42:2 1 0 0 0 3;43:1 0 1 3 1 1;44:2 1 1 3 3 3;45:3 2 1 2 0 2;46:3 1 0 0 0 3;47:3 2 0 1 0 2;48:3 1 3 1 0 1;49:0 0 2 2 2 0;50:2 2 0 1 0 2;51:1 0 2 2 0 1;52:2 1 1 3 0 1;53:2 0 0 0 0 3;54:0 0 1 2 2 1;55:2 2 1 2 3 1;56:0 0 1 2 2 0;57:0 0 1 3 2 0;58:2 1 0 0 1 2;59:2 1 0 0 3 2;60:2 0 0 0 0 3;61:1 0 2 3 3 1;62:1 0 0 2 1 3;63:1 0 1 3 2 2;64:2 1 0 2 3 2;65:0 1 0 3 0 0;66:3 3 0 0 0 3;67:3 1 0 0 0 3;68:1 0 3 2 1 3;69:2 1 2 3 0 1;70:0 0 0 3 2 0;71:1 2 1 3 3 0;72:3 1 1 0 0 3;73:1 0 1 2 2 1;74:3 2 0 1 1 1;75:1 0 1 0 1 3;76:0 1 1 3 0 0;77:1 0 2 2 0 1;78:2 1 0 1 0 2;79:3 1 0 0 0 2;80:2 2 2 3 1 0;81:2 0 0 0 2 3;82:0 0 0 1 2 2;83:2 3 0 0 0 1;84:1 0 3 0 0 2;85:2 1 0 1 0 1;86:1 0 0 1 3 1;87:1 0 2 1 0 2;88:2 3 0 1 0 2;89:1 0 0 0 3 3;90:1 1 1 1 0 2;91:1 0 1 3 2 0;92:1 0 2 3 0 0;93:1 1 0 1 2 3;94:0 1 0 3 2 0;95:2 2 1 2 1 2;96:3 1 1 1 0 3;97:0 0 0 1 0 3;98:1 1 1 3 2 0;99:2 1 0 1 0 3;100:3 2 0 0 2 2;101:1 0 0 1 0 3;102:3 1 1 1 0 2;103:1 0 1 2 2 2;104:3 2 0 1 1 3;105:1 2 1 2 0 0;106:0 1 1 3 2 1;107:0 1 1 3 2 1;108:0 1 1 3 1 1;109:0 2 1 3 0 1;110:0 2 1 3 0 1;111:0 1 2 3 1 1;112:0 1 2 3 1 1;113:0 1 1 3 0 2;114:0 1 1 3 0 2;115:1 1 3 3 1 1;116:1 1 3 3 0 2;117:0 1 2 3 0 1;118:0 1 2 3 0 1;119:3 3 0 1 0 2;120:2 2 1 2 0 0;121:2 2 1 2 0 0;122:2 2 3 2 1 1;123:2 2 1 3 0 1;124:1 1 3 3 0 1;125:1 1 1 2 3 0;200:3 0 0 0 1 3;201:0 0 1 2 2 1;202:1 2 1 3 1 0;203:1 2 2 3 1 0;204:0 3 0 2 1 0;205:0 3 1 3 1 0;206:0 1 2 3 1 0;207:2 1 1 1 0 2;208:3 2 0 1 2 1;209:3 1 0 1 1 3;210:1 1 2 1 0 0;211:0 0 2 2 1 0;212:2 0 1 1 0 3;213:1 0 0 0 0 3;214:0 0 0 2 1 0;215:3 1 0 1 2 1;216:0 1 0 3 3 0;217:1 2 0 3 3 0;218:0 0 0 1 2 1;219:0 1 0 2 3 0;220:0 0 2 3 0 0;221:0 0 2 3 0 0;222:0 0 0 1 0 2;223:1 0 2 2 1 0;224:1 0 1 3 0 0;225:0 1 0 3 3 0;226:0 0 1 3 0 0;227:1 0 1 2 0 0;228:0 1 0 3 0 0;229:0 0 0 1 3 0;230:0 0 0 1 3 0;231:1 0 0 1 3 1;232:0 0 2 3 0 0;233:0 0 3 0 1 0;234:0 0 3 0 0 0;235:0 0 1 0 0 1;236:1 1 3 3 0 0;237:1 2 2 3 1 0;238:3 1 0 0 0 3`.split(';').map(x => { const [id, v] = x.split(':'); return [id, v.split(' ').map(Number)] }));
+const SERIES_STYLE = { pk: [3, 2, 0, 1, 2, 1], pmd: [3, 1, 0, 1, 1, 3], mp: [0, 1, 2, 3, 1, 0], fw: [1, 0, 0, 1, 3, 1], papa: [0, 0, 2, 3, 0, 0] };
+// Words in a song's title that point to a mood.
+const MOOD_WORDS = [
+  /\b(woods?|forest|field|plains?|meadow|lake|river|sea|ocean|island|beach|shore|road|path|hike|valley|village|town|hearth|garden|hills?|route|travel(l?ers?)?|wander\w*|journey|overworld|camp(fire)?|harbor|harbour|coast|desert|snow|ruins|savanna|jungle|canyon|cove|countryside|sunset|morning|afternoon|day)\b/i,
+  /\b(galaxy|sky|soar\w*|flight|fly|adventure|hero(es)?|festival|star|kingdom|great|triumph\w*|victory|summit|peak|rise|hope|ascen\w*|freedom|world|main theme|title|overture|opening|finale)\b/i,
+  /\b(jazz\w*|lounge|caf[eé]|bar|city|swing|groove|shop|store|hotel|casino|club|laid[- ]?back|rain|k\.?k\.?|smooth|cool|night ?life|metro|downtown|alley|cruisin'?|blues|bossa|funk\w*)\b/i,
+  /\b(battle|boss|chase|pursuit|race|fight|vs\.?|versus|party|minigame|dance|prom|showdown|circus|showtime|theme of|clash|duel|panic|crazy|run|rush|frenzy|turnabout|objection|cornered|attack|danger|escape|chaos|mayhem|queens?|valentine|charge)\b/i,
+  /\b(8[- ]?bit|chip\w*|synth\w*|digital|cyber\w*|computer|data|program|code|pixel|arcade|retro|tile|plane|grid|machine|robot|neon|electro\w*|laser|space|cave|cavern|mimiga|bitlands?)\b/i,
+  /\b(memor(y|ies)|lullaby|farewell|goodbye|home|alone|lonely|sad\w*|sorrow|tears?|brother|sister|mother|father|dream\w*|requiem|piano|quiet|ending|credits|sleep\w*|slumber\w*|reunion|regret|letter|tomorrow|mystery|myster\w*|secret|ghost|night|moon\w*|elegy|lament|promise|remember\w*|forgotten|last|still|silence|rest|grief|heart)\b/i,
+];
+// Songs whose mood was judged by ear (from your liked list), so your taste profile starts from real listening.
+const MOOD_PIN = new Map([["A Short Flight", 0], ["Somewhere In The Woods", 0], ["Timber Hearth", 0], ["At Night", 0], ["Space Junk Road", 0], ["Lake", 0], ["Malie City", 0], ["The Quiet Frontier", 0], ["Great Plateau Tower", 0], ["Somewhere in the Woods", 0], ["Creator", 0], ["Subwoofer Lullaby", 0], ["Outer Wilds", 0], ["Gusty Garden Galaxy", 1], ["Sprawling Savanna", 1], ["The Great Sea", 1], ["Super Paper Mario", 1], ["Alps Theme", 1], ["Starjump", 1], ["Origami Castle", 1], ["Reunion: Revali", 1], ["Great Fairy Fountain", 1], ["Great Fairy's Fountain", 1], ["Beneath the Mask -Rain-", 2], ["Laid Back", 2], ["Psychic Girl", 2], ["Alligator New York City", 2], ["Lake Lamode", 2], ["K.K. Western", 2], ["Cherry Tree Times", 2], ["Ark", 2], ["World's End Valentine", 3], ["Underwater Prom Queens", 3], ["Autumn Mountain Battle", 3], ["GCN Baby Park", 3], ["Charge", 3], ["Partners ~ The Game is Afoot!", 3], ["Pursuit - Time For a Great Turnabout", 3], ["Wiggle Wigglebottom's Steamy Walking Tour", 3], ["捜査 ~核心 2007", 3], ["Syouso Hazimeteno Syouri", 3], ["Cave Story", 4], ["Mimiga Town", 4], ["Neverending Night", 4], ["The Open Plane", 4], ["The Tile Pool", 4], ["I See You Tomorrow", 4], ["Dear Little Brother...", 5], ["Memory 4", 5], ["You Can Always Come Home", 5], ["Slumbering Power", 5], ["Great Plateau", 5], ["Main Theme from \"PARANORMASIGHT\"", 5], ["The Storyteller", 5], ["My Time", 5]].map(([t, m]) => [songKey(t), m]));
+function moodVec(title, gid) {
+  const pin = MOOD_PIN.get(songKey(String(title || '')));
+  if (pin != null) return MOODS.map((_, i) => i === pin ? .7 : .06);
+  const ser = String(gid).startsWith('s:') ? SERIES_STYLE[String(gid).split(':')[1]] : null;
+  const st = GAME_STYLE[gid] || ser || [1, 1, 1, 1, 1, 1];
+  const t = String(title || '');
+  const v = st.map((x, i) => x / 3 + (MOOD_WORDS[i].test(t) ? 1.2 : 0));
+  // Fights and chases are high-energy whatever game they're in.
+  if (/\b(battle|boss|fight|chase|pursuit|vs\.?|showdown|duel|race)\b/i.test(t)) v[3] += 1.5;
+  const sum = v.reduce((a, b) => a + b, 0) || 1;
+  return v.map(x => x / sum);
+}
+const topMood = v => v.indexOf(Math.max(...v));
+// Your taste: how much of what you like falls in each mood, with examples.
+function moodTaste() {
+  const w = [0, 0, 0, 0, 0, 0], ex = MOODS.map(() => []), skipW = [0, 0, 0, 0, 0, 0];
+  let n = 0;
+  for (const v of Object.values(votes)) {
+    const mv = moodVec(v.t, v.gid);
+    if (v.r === 'skip') { mv.forEach((x, i) => skipW[i] += x); continue }
+    const k = v.r === 'love' ? 1.5 : 1; n++;
+    mv.forEach((x, i) => w[i] += x * k);
+    ex[topMood(mv)].push([v.r === 'love' ? 2 : 1, v.t, v.g]);
   }
+  const tot = w.reduce((a, b) => a + b, 0) || 1, sTot = skipW.reduce((a, b) => a + b, 0) || 1;
+  const share = w.map(x => x / tot);
+  // A mood you often skip counts for a little less.
+  const adj = share.map((x, i) => Math.max(0, x - .3 * (skipW[i] / sTot - 1 / 6)));
+  const aTot = adj.reduce((a, b) => a + b, 0) || 1;
+  return { n, share: adj.map(x => x / aTot), ex: ex.map(e => e.sort((a, b) => b[0] - a[0]).map(x => x[1])) };
+}
+function forYouQueue(pool) {
+  const P = tasteProfile(), like = skipIndex(), T = moodTaste();
+  const scored = pool.map(t => [scoreTrack(t, P) - .7 * like(t), t]);
+  // Songs are grouped by mood, and each card comes from one of the moods you like, in proportion to how much you like it,
+  // so every kind of music you like keeps turning up.
+  const buckets = MOODS.map(() => []);
+  for (const [sc, t] of scored) {
+    const mv = moodVec(t.title, t.gid), m = topMood(mv);
+    const fit = T.n >= 3 ? mv.reduce((a, x, i) => a + x * T.share[i], 0) : 0;
+    t.mood = m; buckets[m].push([sc + 6 * fit, t]);
+  }
+  buckets.forEach(b => b.sort((a, b2) => b2[0] - a[0]));
+  const share = T.n >= 3 ? T.share.map(x => x < .04 ? 0 : Math.pow(x, .8)) : MOODS.map(() => 1);
+  const sTot = share.reduce((a, b) => a + b, 0) || 1, target = share.map(x => x / sTot);
+  const used = MOODS.map(() => 0), out = [], recent = [];
+  while (out.length < 400) {
+    const live = target.map((x, i) => x > 0 && buckets[i].length ? i : -1).filter(i => i >= 0);
+    if (!live.length) break;
+    const m = live.sort((a, b) => (target[b] * (out.length + 1) - used[b]) - (target[a] * (out.length + 1) - used[a]))[0];
+    const b = buckets[m];
+    let k = b.findIndex(([, t]) => !recent.includes(t.gid));
+    if (out.length % 6 === 5) { const j = b.findIndex(([, t]) => !P.byGame[t.gid] && !recent.includes(t.gid)); if (j >= 0) k = j }
+    if (k < 0) k = 0;
+    const t = b.splice(k, 1)[0][1];
+    if (T.n >= 3 && !isLooked(t)) {
+      const eg = T.ex[m].filter(x => norm(x) !== norm(t.title)).slice(0, 2).map(x => '“' + x + '”');
+      t.why = MOODS[m][1] + (eg.length ? ', like ' + eg.join(' and ') : '') + (t.why && /music by/.test(t.why) ? ' · ' + t.why : '');
+    }
+    out.push(t); used[m]++; recent.push(t.gid); if (recent.length > 5) recent.shift();
+  }
+  // Moods you haven't liked anything in yet come last, so nothing is lost.
+  for (const b of buckets) for (const [, t] of b) if (out.length < 600) out.push(t);
   return out;
 }
 // Songs whose names match ones you skipped ("Battle OST 1" → "Battle OST 2", "Boss 1" → "Boss 2", Day → Night).
@@ -919,6 +994,9 @@ function renderPlaylist() {
   const loved = all.filter(v => v.r === 'love').length;
   $('#pl-review').disabled = !(all.length - loved);
   $('#pl-sum').textContent = all.length ? `${all.length} tracks · ${loved} loved · ${all.length - loved} liked` : 'Nothing here yet. Swipe right or up on tracks you like.';
+  const T = moodTaste();
+  $('#pl-taste').classList.toggle('hide', T.n < 3);
+  if (T.n >= 3) $('#pl-taste-b').innerHTML = '<p class="muted" style="font-size:13px;margin:6px 0">Guessed from song titles and each game’s style, and used by ✨ For you.</p>' + MOODS.map(([, label], i) => [label, i, T.share[i]]).sort((a, b) => b[2] - a[2]).filter(x => x[2] >= .04).map(([label, i, sh]) => `<div style="margin:8px 0"><div><b>${Math.round(sh * 100)}%</b> · ${esc(label)}</div><div class="muted" style="font-size:13px">${T.ex[i].slice(0, 4).map(esc).join(', ') || '—'}</div></div>`).join('');
   plOrder = [];
   const groups = {};
   for (const [k, v] of picks()) (groups[v.g] = groups[v.g] || []).push([k, v]);

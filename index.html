@@ -193,6 +193,7 @@ nav a.on{background:#243a35;color:var(--mint)}
 <section id="v-playlist" class="wrap pl hide">
  <h2>Your playlist</h2>
  <div class="muted" id="pl-sum"></div>
+ <details id="pl-taste" class="hide" style="margin:10px 0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px"><summary style="font-weight:700;cursor:pointer">Your taste</summary><div id="pl-taste-b"></div></details>
  <div class="row" style="justify-content:space-between">
   <div class="tabs" id="pl-tabs"><button data-f="all" class="on">All</button><button data-f="love">★ Loved</button><button data-f="like">♥ Liked</button></div>
   <div class="row"><button class="btn sm go" id="pl-review">♥ Swipe liked songs</button><button class="btn sm" id="pl-copy">Copy as text</button></div>
@@ -267,6 +268,6 @@ dialog .row{margin-top:16px;justify-content:flex-end}
 </style>
 <dialog id="dlg"><form method="dialog" id="dlg-form"></form></dialog>
 
-<script src="app.js?v=36"></script>
+<script src="app.js?v=37"></script>
 </body>
 </html>
