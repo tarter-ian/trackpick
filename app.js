@@ -145,7 +145,7 @@ function buildDerived() {
 // ---------- tracks ----------
 function gameAlbums(g) { return albChoice[g.id] || g.albums }
 // Covers, remixes, extended loops and the like are left out: only the songs as they are in the game.
-const COVER_RE = /\b(covers?|remix(es|ed)?|karaoke|arrange(d|ment)?|lo-?fi|slowed|reverb|extended|\d+\s*(hours?|hrs?)\b(?!,)|tribute|medley|mash-?up|a ?cappella|fan[- ]?made|rendition|reimagined|music ?box|nightcore|sped up)\b|\b(piano|orchestral|orchestra|acoustic|jazz|guitar|violin|8[- ]?bit|metal|epic|chiptune|synthwave)\s+(version|ver\.?|cover|arrangement|remix|rendition|edition|mix)\b/i;
+const COVER_RE = /\b(covers?|(?<!official )remix(es|ed)?|lo-?fi|slowed|reverb|extended|\d+\s*(hours?|hrs?)\b(?!,)|tribute|fan[- ]?made|rendition|reimagined|nightcore|sped up|sheet music|tutorial|synthesia|a ?cappella|played (on|by))\b/i;
 const isCover = (...ss) => ss.some(x => x && COVER_RE.test(x));
 const coverBase = t => songKey(t.replace(/[\(\[][^)\]]*[\)\]]/g, ' ').replace(COVER_RE, ' '));
 function rawTracks(g, all = false) {
