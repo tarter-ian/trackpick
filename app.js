@@ -1017,7 +1017,8 @@ function renderPlaylist() {
   plOrder = [];
   const groups = {};
   for (const [k, v] of picks()) (groups[v.g] = groups[v.g] || []).push([k, v]);
-  $('#pl-list').innerHTML = Object.keys(groups).sort().map(g => `<div class="pgroup"><h3>${esc(g)}</h3>${groups[g].sort((a, b) => (b[1].r === 'love') - (a[1].r === 'love')).map(([k, v]) => `<div class="ptrack">${playable(v) ? `<button class="plp" data-pi="${plOrder.push(k) - 1}" aria-label="Play ${esc(v.t)}">▶</button>` : ''}<span class="${v.r === 'love' ? 'star' : 'muted'}">${v.r === 'love' ? '★' : '♥'}</span><span class="t">${esc(v.t)}${v.a ? ' <span class="muted">· ' + esc(v.a) + '</span>' : ''}</span>${vlink(v) ? `<a href="${esc(vlink(v))}" target="_blank" rel="noopener">Open</a>` : ''}<button class="x" data-k="${esc(k)}" aria-label="Remove ${esc(v.t)}">×</button></div>`).join('')}</div>`).join('');
+  $('#pl-list').innerHTML = Object.keys(groups).sort().map(g => `<div class="pgroup"><h3>${esc(g)}</h3>${groups[g].sort((a, b) => (b[1].r === 'love') - (a[1].r === 'love')).map(([k, v]) => `<div class="ptrack" data-now="${esc(nowId(v))}">${playable(v) ? `<button class="plp" data-pi="${plOrder.push(k) - 1}" aria-label="Play ${esc(v.t)}">▶</button>` : ''}<span class="${v.r === 'love' ? 'star' : 'muted'}">${v.r === 'love' ? '★' : '♥'}</span><span class="t">${esc(v.t)}${v.a ? ' <span class="muted">· ' + esc(v.a) + '</span>' : ''}</span>${vlink(v) ? `<a href="${esc(vlink(v))}" target="_blank" rel="noopener">Open</a>` : ''}<button class="x" data-k="${esc(k)}" aria-label="Remove ${esc(v.t)}">×</button></div>`).join('')}</div>`).join('');
+  markNow();
   // Songs cut from a longer video (start/end times) would play the whole video on YouTube, so they stay in-app only.
   const ytv = plOrder.map(k => votes[k]).filter(v => v.src === 'yt'), cut = ytv.filter(v => v.s || v.e).length;
   const ids = [...new Set(ytv.filter(v => !v.s && !v.e).map(v => v.v))], parts = [];
@@ -1059,9 +1060,10 @@ function renderGame() {
     if (q && !t.title.toLowerCase().includes(q)) return '';
     if (f === 'unrated' && r) return ''; if (f === 'picked' && !(r === 'like' || r === 'love')) return ''; if (f === 'looked' && !lookedKeys.has(t.key)) return '';
     const short = t.dur != null && t.dur < minLen;
-    return `<div class="song${r === 'skip' ? ' sk' : ''}"><button class="play" data-play="${i}" aria-label="Play ${esc(t.title)}">▶</button><div class="st" data-play="${i}"><div>${esc(t.title)}</div><div class="muted" style="font-size:13px">${t.dur != null ? fmt(t.dur) : ''}${short ? ' · short' : ''}${t.src === 'am' ? ' · Apple preview' : t.src === 'bc' ? ' · Bandcamp' : ''}${lookedKeys.has(t.key) ? ' · <span style="color:var(--mint)">👀 looked up</span>' : ''}</div></div>
+    return `<div class="song${r === 'skip' ? ' sk' : ''}" data-now="${esc(nowId(t))}"><button class="play" data-play="${i}" aria-label="Play ${esc(t.title)}">▶</button><div class="st" data-play="${i}"><div>${esc(t.title)}</div><div class="muted" style="font-size:13px">${t.dur != null ? fmt(t.dur) : ''}${short ? ' · short' : ''}${t.src === 'am' ? ' · Apple preview' : t.src === 'bc' ? ' · Bandcamp' : ''}${lookedKeys.has(t.key) ? ' · <span style="color:var(--mint)">👀 looked up</span>' : ''}</div></div>
       <div class="rb"><button data-r="love" data-i="${i}" class="${r === 'love' ? 'on love' : ''}" aria-label="Love">★</button><button data-r="like" data-i="${i}" class="${r === 'like' ? 'on like' : ''}" aria-label="Like">♥</button><button data-r="skip" data-i="${i}" class="${r === 'skip' ? 'on skip' : ''}" aria-label="Skip">✕</button></div></div>`;
   }).join('') || '<p class="muted">No songs match.</p>';
+  markNow();
 }
 $('#gq').oninput = renderGame; $('#gf').onchange = renderGame;
 $('#g-list').onclick = e => {
@@ -1074,6 +1076,9 @@ $('#g-list').onclick = e => {
   const p = e.target.closest('[data-play]'); if (p) miniPlay(gTracks[+p.dataset.play]);
 };
 let mq = [], mi = -1;
+// Highlight the row of whatever is playing in the mini player.
+const nowId = x => [x.src, x.v || x.b || x.p || '', x.s || 0].join('|');
+function markNow() { const id = miniCur && !$('#mini').classList.contains('hide') ? nowId(miniCur) : null; document.querySelectorAll('[data-now]').forEach(el => el.classList.toggle('now', el.dataset.now === id)) }
 function miniPlay(t, fromQ) {
   if (!fromQ) { mq = []; mi = -1 }
   $('#mini-nx').classList.toggle('hide', !mq.length);
@@ -1086,12 +1091,13 @@ function miniPlay(t, fromQ) {
   if (t.src === 'yt') { const o = { videoId: t.v, startSeconds: t.s || 0 }; if (t.e) o.endSeconds = t.e; if (ytmReady) { try { ytm.unMute() } catch { } ytm.loadVideoById(o) } else { ytmWant = o; ensureYT(); makeMini() } }
   else if (t.src === 'bc') $('#mini-bc').innerHTML = `<iframe title="Bandcamp player" src="https://bandcamp.com/EmbeddedPlayer/track=${encodeURIComponent(t.b)}/size=small/bgcol=1a1c26/linkcol=5fe0b0/transparent=true/"></iframe>`;
   else if (t.p) { miniAud.src = t.p; miniAud.play().catch(() => { }) }
+  markNow();
 }
 function qPlay(i) { if (i < 0 || i >= mq.length) return; mi = i; miniPlay(mq[i], true) }
 function qNext() { if (mq.length && mi < mq.length - 1) qPlay(mi + 1) }
 miniAud.addEventListener('ended', qNext);
 $('#mini-nx').onclick = qNext;
-function miniStop() { mq = []; mi = -1; miniAud.pause(); try { ytm && ytmReady && ytm.pauseVideo() } catch { } $('#mini-bc').innerHTML = ''; $('#mini').classList.add('hide') }
+function miniStop() { mq = []; mi = -1; miniAud.pause(); try { ytm && ytmReady && ytm.pauseVideo() } catch { } $('#mini-bc').innerHTML = ''; $('#mini').classList.add('hide'); markNow() }
 $('#mini-x').onclick = miniStop;
 let miniCur = null;
 $('#mini-pp').onclick = () => {
