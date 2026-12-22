@@ -145,7 +145,7 @@ function buildDerived() {
 // ---------- tracks ----------
 function gameAlbums(g) { return albChoice[g.id] || g.albums }
 // Covers, remixes, extended loops and the like are left out: only the songs as they are in the game.
-const COVER_RE = /\b(covers?|(?<!official )remix(es|ed)?|(?<!alternate )arrange(d|ment|ments)?|arr\.|orchestrated|lo-?fi|slowed|reverb|extended|\d+\s*(hours?|hrs?)\b(?!,)|tribute|fan[- ]?(made|arrangement|version)|rendition|reimagined|reinterpret\w*|nightcore|sped up|sheet music|tutorial|synthesia|a ?cappella|played (on|by)|(version|ver\.?) by)\b|\b(piano|orchestral|orchestra|acoustic|jazz|guitar|violin|cello|harp|metal|rock|epic|lofi|synthwave|vocal)\s+(version|ver\.?|cover|arrangement|remix|rendition|take|medley)\b/i;
+const COVER_RE = /\b(covers?|(?<!official )remix(es|ed)?(?! ver)|(?<!alternate )arrange(d|ment|ments)?|arr\.|orchestrated|lo-?fi|slowed|reverb|extended (loop|mix)|\d+\s*min(ute)?s?\s+(loop|version|extended)|\d+\s*(hours?|hrs?)\b(?!,)|fan[- ]?(made|arrangement|version)|rendition|reimagined|reinterpret\w*|nightcore|sped up|sheet music|piano tutorial|synthesia|a ?cappella|played (on|by)|(version|ver\.?) by)\b|\b(piano|orchestral|orchestra|acoustic|jazz|guitar|violin|cello|harp|metal|rock|epic|lofi|synthwave|vocal)\s+(version|ver\.?|cover|arrangement|remix|rendition|take|medley)\b/i;
 const isCover = (...ss) => ss.some(x => x && COVER_RE.test(x));
 const coverBase = t => songKey(t.replace(/[\(\[][^)\]]*[\)\]]/g, ' ').replace(COVER_RE, ' '));
 function rawTracks(g, all = false) {
