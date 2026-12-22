@@ -1013,7 +1013,7 @@ function renderPlaylist() {
   $('#pl-sum').textContent = all.length ? `${all.length} tracks · ${loved} loved · ${all.length - loved} liked` : 'Nothing here yet. Swipe right or up on tracks you like.';
   const T = moodTaste();
   $('#pl-taste').classList.toggle('hide', T.n < 3);
-  if (T.n >= 3) $('#pl-taste-b').innerHTML = '<p class="muted" style="font-size:13px;margin:6px 0">Guessed from song titles and each game’s style, and used by ✨ For you, which also slips in moods you haven’t tried.</p>' + MOODS.map(([, label], i) => [label, i, T.raw[i]]).sort((a, b) => b[2] - a[2]).filter(x => x[2] >= .03 && T.ex[x[1]].length).map(([label, i, sh]) => `<div style="margin:8px 0"><div><b>${Math.round(sh * 100)}%</b> · ${esc(label)}</div><div class="muted" style="font-size:13px">${T.ex[i].slice(0, 4).map(esc).join(', ') || '—'}</div></div>`).join('');
+  if (T.n >= 3) $('#pl-taste-b').innerHTML = '<p class="muted" style="font-size:13px;margin:6px 0">Guessed from song titles and each game’s style, and used by ✨ For you, which also slips in moods you haven’t tried.</p>' + MOODS.map(([, label], i) => [label, i, T.raw[i]]).sort((a, b) => b[2] - a[2]).filter(x => x[2] >= .03 && T.ex[x[1]].length).map((x, _, arr) => [x[0], x[1], x[2] / arr.reduce((a, y) => a + y[2], 0)]).map(([label, i, sh]) => `<div style="margin:8px 0"><div><b>${Math.round(sh * 100)}%</b> · ${esc(label)}</div><div class="muted" style="font-size:13px">${T.ex[i].slice(0, 4).map(esc).join(', ') || '—'}</div></div>`).join('');
   plOrder = [];
   const groups = {};
   for (const [k, v] of picks()) (groups[v.g] = groups[v.g] || []).push([k, v]);
