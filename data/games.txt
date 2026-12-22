@@ -163,3 +163,4 @@
 236|Katamari Damacy|0|0|
 237|Mario Kart World|0|0|
 238|The Legend of Zelda: Ocarina of Time (2026)|0|0|
+239|EarthBound|0|0|
