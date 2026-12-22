@@ -144,6 +144,10 @@ function buildDerived() {
 
 // ---------- tracks ----------
 function gameAlbums(g) { return albChoice[g.id] || g.albums }
+// Covers, remixes, extended loops and the like are left out: only the songs as they are in the game.
+const COVER_RE = /\b(covers?|remix(es|ed)?|karaoke|arrange(d|ment)?|lo-?fi|slowed|reverb|extended|\d+\s*(hours?|hrs?)\b(?!,)|tribute|medley|mash-?up|a ?cappella|fan[- ]?made|rendition|reimagined|music ?box|nightcore|sped up)\b|\b(piano|orchestral|orchestra|acoustic|jazz|guitar|violin|8[- ]?bit|metal|epic|chiptune|synthwave)\s+(version|ver\.?|cover|arrangement|remix|rendition|edition|mix)\b/i;
+const isCover = (...ss) => ss.some(x => x && COVER_RE.test(x));
+const coverBase = t => songKey(t.replace(/[\(\[][^)\]]*[\)\]]/g, ' ').replace(COVER_RE, ' '));
 function rawTracks(g, all = false) {
   const out = [], seen = new Set();
   const push = t => { if (seen.has(t.key) || (dead.has(t.key) && !votes[t.key])) return; seen.add(t.key); if (!all && t.dur != null && t.dur < minLen && !votes[t.key]) return; out.push(t) };
@@ -166,7 +170,16 @@ function rawTracks(g, all = false) {
         continue;
       }
     }
-    if (c) push({ key: 'a:' + id, src: 'am', id, title: c[0], artist: c[1], p: c[2], art: c[3], u: c[4], dur: c[6] ?? null, gid: g.id, game: g.name })
+    if (c) push({ key: 'a:' + id, src: 'am', id, title: c[0], artist: c[1], p: c[2], art: c[3], u: c[4], dur: c[6] ?? null, gid: g.id, game: g.name, album: c[7] })
+  }
+  // Drop covers; a rating on a cover moves to the original song when the game has it.
+  const orig = new Map();
+  for (const t of out) if (!isCover(t.title, t.album, t.artist)) { const k = coverBase(t.title); if (k && !orig.has(k)) orig.set(k, t) }
+  for (let i = out.length - 1; i >= 0; i--) {
+    const t = out[i]; if (!isCover(t.title, t.album, t.artist)) continue;
+    const o = orig.get(coverBase(t.title)), v = votes[t.key];
+    if (v && o && !votes[o.key]) { votes[o.key] = { ...voteFor(o, v.r), at: v.at }; delete votes[t.key]; votesDirty = true }
+    if (!v || o) out.splice(i, 1);
   }
   if (votesDirty) { votesDirty = false; save('tp-votes', votes) }
   // Where each song sits in its soundtrack, 0 = first track, 1 = last (soundtracks mostly run in game order).
