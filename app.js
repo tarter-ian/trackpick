@@ -1020,10 +1020,17 @@ function renderPlaylist() {
   $('#pl-list').innerHTML = Object.keys(groups).sort().map(g => `<div class="pgroup"><h3>${esc(g)}</h3>${groups[g].sort((a, b) => (b[1].r === 'love') - (a[1].r === 'love')).map(([k, v]) => `<div class="ptrack" data-now="${esc(nowId(v))}">${playable(v) ? `<button class="plp" data-pi="${plOrder.push(k) - 1}" aria-label="Play ${esc(v.t)}">▶</button>` : ''}<span class="${v.r === 'love' ? 'star' : 'muted'}">${v.r === 'love' ? '★' : '♥'}</span><span class="t">${esc(v.t)}${v.a ? ' <span class="muted">· ' + esc(v.a) + '</span>' : ''}</span>${vlink(v) ? `<a href="${esc(vlink(v))}" target="_blank" rel="noopener">Open</a>` : ''}<button class="x" data-k="${esc(k)}" aria-label="Remove ${esc(v.t)}">×</button></div>`).join('')}</div>`).join('');
   markNow();
   // Songs cut from a longer video (start/end times) would play the whole video on YouTube, so they stay in-app only.
-  const ytv = plOrder.map(k => votes[k]).filter(v => v.src === 'yt'), cut = ytv.filter(v => v.s || v.e).length;
-  const ids = [...new Set(ytv.filter(v => !v.s && !v.e).map(v => v.v))], parts = [];
+  // Which liked songs can go into a YouTube playlist, and why the rest can't.
+  const plAll = plOrder.map(k => votes[k]), seenV = new Set(), ids = [], miss = [];
+  for (const v of plAll) {
+    if (v.src !== 'yt') miss.push([v, v.src === 'am' ? 'Apple Music only' : v.src === 'bc' ? 'Bandcamp only' : 'not on YouTube']);
+    else if (v.s || v.e) miss.push([v, 'part of a longer video']);
+    else if (seenV.has(v.v)) miss.push([v, 'same video as another song']);
+    else { seenV.add(v.v); ids.push(v.v) }
+  }
+  const parts = [];
   for (let i = 0; i < ids.length; i += 50) parts.push(ids.slice(i, i + 50));
-  $('#pl-yt').innerHTML = parts.map((p, i) => `<a class="btn sm" target="_blank" rel="noopener" href="https://www.youtube.com/watch_videos?video_ids=${p.join(',')}">Open on YouTube${parts.length > 1 ? ` (${i * 50 + 1}–${i * 50 + p.length})` : ''}</a>`).join('') + (cut && ids.length ? `<span class="muted" style="font-size:13px;align-self:center">${cut} song${cut > 1 ? 's are' : ' is'} part of a longer video, so ${cut > 1 ? 'they play' : 'it plays'} here only</span>` : '');
+  $('#pl-yt').innerHTML = parts.map((p, i) => `<a class="btn sm" target="_blank" rel="noopener" href="https://www.youtube.com/watch_videos?video_ids=${p.join(',')}">Open on YouTube${parts.length > 1 ? ` (${i * 50 + 1}–${i * 50 + p.length})` : ''}</a>`).join('') + (miss.length ? `<details style="flex-basis:100%;font-size:13px"><summary class="muted">${ids.length} of ${plAll.length} songs go to YouTube · ${miss.length} can’t</summary>${miss.map(([v, why]) => `<div style="margin:4px 0">${esc(v.t)} <span class="muted">· ${esc(v.g || '')} · ${why}</span></div>`).join('')}<p class="muted">These still play here with ▶. YouTube also leaves out any video that has been deleted or made private.</p></details>` : '');
   $('#pl-play').disabled = $('#pl-shuf').disabled = !plOrder.length;
 }
 let plOrder = [];
